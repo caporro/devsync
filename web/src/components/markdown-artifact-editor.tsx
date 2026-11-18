@@ -34,8 +34,7 @@ export type MarkdownArtifactEditorStatus = {
 type MarkdownArtifactEditorProps = {
   commandFiles?: MarkdownCommandFile[]
   commandUsers?: MarkdownCommandUser[]
-  content: string | undefined
-  isLoading: boolean
+  content: string
   isSaving: boolean
   path: string
   title: string
@@ -46,13 +45,6 @@ type MarkdownArtifactEditorProps = {
   resolveUrl?: (url: string) => string
   onActionsChange?: (actions: MarkdownArtifactEditorActions | null) => void
   onStatusChange?: (status: MarkdownArtifactEditorStatus | null) => void
-}
-
-type LoadedMarkdownArtifactEditorProps = Omit<
-  MarkdownArtifactEditorProps,
-  "content" | "isLoading"
-> & {
-  content: string
 }
 
 function splitFrontmatter(markdown: string) {
@@ -136,32 +128,6 @@ function formatMetaDate(value?: string) {
 }
 
 export function MarkdownArtifactEditor({
-  content,
-  isLoading,
-  ...props
-}: MarkdownArtifactEditorProps) {
-  if (isLoading) {
-    return (
-      <section className="relative mx-auto w-full">
-        <div className="markdown-editor">
-          <div className="px-4 py-4 text-sm text-muted-foreground">
-            Loading...
-          </div>
-        </div>
-      </section>
-    )
-  }
-
-  return (
-    <LoadedMarkdownArtifactEditor
-      key={props.path}
-      content={content ?? ""}
-      {...props}
-    />
-  )
-}
-
-function LoadedMarkdownArtifactEditor({
   commandFiles,
   commandUsers,
   content,
@@ -175,7 +141,7 @@ function LoadedMarkdownArtifactEditor({
   resolveUrl,
   onActionsChange,
   onStatusChange,
-}: LoadedMarkdownArtifactEditorProps) {
+}: MarkdownArtifactEditorProps) {
   const initialFullContent = content
   const initialBody = stripFrontmatter(initialFullContent)
   const metadata = parseFrontmatter(content)
