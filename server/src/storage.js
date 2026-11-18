@@ -293,6 +293,12 @@ async function safeLegacyDir(projectId, dirName) {
   }
 }
 
+async function assertExistingProject(projectId) {
+  if (!(await safeLegacyDir(projectId, ""))) {
+    throw Object.assign(new Error("Project not found"), { statusCode: 404 })
+  }
+}
+
 async function migrateLegacyProjectDir(projectId, legacyName, canonicalName) {
   const legacyDir = await safeLegacyDir(projectId, legacyName)
   if (!legacyDir) return
@@ -1193,7 +1199,12 @@ async function ensureTaskIndexUnlocked(projectId) {
 }
 
 export function ensureTaskIndex(projectId) {
-  return withTaskLock(projectId, () => ensureTaskIndexUnlocked(projectId))
+  return withTaskLock(projectId, () => ensureExistingProjectTaskIndexUnlocked(projectId))
+}
+
+async function ensureExistingProjectTaskIndexUnlocked(projectId) {
+  await assertExistingProject(projectId)
+  return ensureTaskIndexUnlocked(projectId)
 }
 
 // Explicit maintenance operation: only recover files matching the old task
@@ -1584,6 +1595,7 @@ export async function getActivityLog(projectId, options = {}) {
       ? Math.floor(requestedFileCount)
       : DEFAULT_ACTIVITY_LOG_FILES
 
+  await assertExistingProject(projectId)
   await ensureProjectDirs(projectId)
   await ensureActivityLog(projectId)
 
@@ -1911,6 +1923,7 @@ export async function updateProject(projectId, input) {
 }
 
 export async function getProject(projectId, options = {}) {
+  await assertExistingProject(projectId)
   await ensureProjectDirs(projectId)
   await ensureActivityLog(projectId)
   await ensureTaskIndex(projectId)
@@ -2291,10 +2304,7 @@ export function appendTaskComment(projectId, relativePath, input = {}) {
     }
     assertNoTaskCommentMarkers(input.content)
     resolveTaskFile(projectId, relativePath)
-    if (!(await safeLegacyDir(projectId, ""))) {
-      throw Object.assign(new Error("Project not found"), { statusCode: 404 })
-    }
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     const existing = await taskRecord(projectId, relativePath)
     const comment = { id: randomUUID(), author, createdAt: nowIso(), content: input.content.trim() }
     const content = withDocumentFields(withTaskComment(existing.content, comment), {
@@ -2993,7 +3003,7 @@ function taskListOptions(input) {
 export function listTasks(projectId, options = {}) {
   return withTaskLock(projectId, async () => {
     const query = taskListOptions(options)
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     const today = nowIso().slice(0, 10)
     const tasks = (await listTaskRecordsUnlocked(projectId, query)).filter((task) => {
       const overdue = Boolean(task.deadline && task.deadline < today && !["done", "rejected"].includes(task.status))
@@ -3062,7 +3072,7 @@ export async function listAllTasks() {
 
 export function readTask(projectId, relativePath) {
   return withTaskLock(projectId, async () => {
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     return taskRecord(projectId, relativePath)
   })
 }

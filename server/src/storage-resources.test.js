@@ -11,6 +11,9 @@ Object.assign(process.env, {
   DEVSYNC_DATA_ROOT: root,
   DEVSYNC_DATA_DIR: "",
   DEVSYNC_VAULT_NAME: "vault",
+  DEVSYNC_WEB_DIST: path.join(root, "web"),
+  DEVSYNC_API_TOKEN: "resource-test-token",
+  AUTH_MODE: "none",
 })
 const storage = await import("./storage.js")
 after(async () => {
@@ -78,4 +81,28 @@ test("renaming an indexed link preserves its identity, frontmatter and Markdown 
     assert.equal(body, `# ${title}\n\nSource: https://example.test/source\n\n## Details\n\nKeep this text.`)
     relativePath = renamed.path
   }
+})
+
+test("project, activity, task and document reads cannot reserve an absent project slug", async (t) => {
+  await fs.mkdir(process.env.DEVSYNC_WEB_DIST)
+  const { app } = await import("./index.js")
+  t.after(() => app.close())
+  const headers = { authorization: "Bearer resource-test-token" }
+  const projectId = "absent-project"
+  const base = `/api/projects/${projectId}`
+  for (const url of [base, `${base}/activity`, `${base}/tasks`, `${base}/tasks/content?path=tasks/missing.md`,
+    `${base}/files/raw?path=tasks/README.md`, `/api/documents?projectId=${projectId}&path=tasks/README.md`]) {
+    const response = await app.inject({ url, headers })
+    assert.equal(response.statusCode, 404, url)
+    await assert.rejects(fs.stat(path.join(storage.dataDir, projectId)), { code: "ENOENT" })
+  }
+  await storage.createProject({ name: projectId })
+  const renamed = await storage.updateProject(projectId, { name: "new-project-name" })
+  assert.equal(renamed.id, "new-project-name")
+  assert.equal((await app.inject({ url: base, headers })).statusCode, 404)
+  await assert.rejects(fs.stat(path.join(storage.dataDir, projectId)), { code: "ENOENT" })
+  await fs.mkdir(path.join(storage.dataDir, "legacy-folder"))
+  const legacy = await app.inject({ url: "/api/projects/legacy-folder", headers })
+  assert.equal(legacy.statusCode, 200)
+  assert.equal(legacy.json().id, "legacy-folder")
 })
