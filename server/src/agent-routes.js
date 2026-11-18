@@ -389,7 +389,7 @@ export async function registerAgentRoutes(app, auth) {
     reply.header("X-Frame-Options", "DENY")
     reply.header("Cross-Origin-Resource-Policy", "same-origin")
     reply.header("Referrer-Policy", "no-referrer")
-    return reply.send(attachment.stream)
+    return reply.send(attachment.openStream())
   })
 
   app.delete("/api/agent-threads/:threadId", async (request, reply) => {
