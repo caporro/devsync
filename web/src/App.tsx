@@ -2414,6 +2414,7 @@ function AssistantChatView({
                   onValueChange={handleVoiceInputChange}
                 />
                 <Button
+                  aria-label="Send message to assistant"
                   className="size-10 rounded-full p-0"
                   disabled={!input.trim() || isSending}
                   type="submit"
@@ -6698,6 +6699,7 @@ function WorkspaceApp({
                               onValueChange={setLogContent}
                             />
                             <Button
+                              aria-label="Post to activity log"
                               className="size-10 rounded-full p-0"
                               disabled={!canWrite || (!logContent.trim() && logPendingFiles.length === 0)}
                               type="submit"
