@@ -413,7 +413,7 @@ async function safeReadBuffer(target) {
 async function safeWriteTextFile(target, content, options = {}) {
   await assertSafeWritableFile(vaultDir, target)
   if (documentIndex.recognizes(target)) return documentIndex.write(target, content, options)
-  await fs.writeFile(target, content, "utf8")
+  await fs.writeFile(target, content, { encoding: "utf8", flag: options.createOnly ? "wx" : "w" })
   return content
 }
 
@@ -510,6 +510,18 @@ async function uniquePathWithNumberSuffix(dir, wantedName, reserved = new Set())
     } catch (error) {
       if (error.code !== "ENOENT") throw error
       return target
+    }
+  }
+}
+
+async function createUniqueTextFile(directory, fileName, content, selectPath = uniquePathWithNumberSuffix) {
+  for (let attempt = 1; ; attempt++) {
+    const target = await selectPath(directory, fileName)
+    try {
+      await safeWriteTextFile(target, content, { createOnly: true })
+      return target
+    } catch (error) {
+      if (error.code !== "EEXIST" || attempt === 100) throw error
     }
   }
 }
@@ -1943,7 +1955,7 @@ export async function addTextArtifact(projectId, input) {
   }
 
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}.md`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}.md`
   const document = markdownDocument(title, content, {
     type: "text",
     created,
@@ -1951,7 +1963,7 @@ export async function addTextArtifact(projectId, input) {
     lastEdited: created,
     lastEditor: creator,
   })
-  await safeWriteTextFile(target, document)
+  const target = await createUniqueTextFile(dir, fileName, document)
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
     author: creator,
@@ -1992,7 +2004,7 @@ export async function addLinkArtifact(projectId, input) {
   const creator = String(input?.author ?? input?.creator ?? "team").trim() || "team"
   const body = [`Source: ${url}`, notes ? `\n${notes}` : ""].join("\n")
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}.md`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}.md`
   const document = markdownDocument(title, body, {
     type: "link",
     sourceUrl: url,
@@ -2002,7 +2014,7 @@ export async function addLinkArtifact(projectId, input) {
     lastEditor: creator,
   })
 
-  await safeWriteTextFile(target, document)
+  const target = await createUniqueTextFile(dir, fileName, document)
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
     author: creator,
@@ -2089,9 +2101,9 @@ export async function addExcalidrawArtifact(projectId, input = {}) {
   const creator = String(input?.author ?? input?.creator ?? "team").trim() || "team"
   const content = normalizeExcalidrawContent(input?.content, title)
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}${EXCALIDRAW_EXTENSION}`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}${EXCALIDRAW_EXTENSION}`
 
-  await safeWriteTextFile(target, content)
+  const target = await createUniqueTextFile(dir, fileName, content)
 
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
@@ -2370,7 +2382,7 @@ export async function addLog(projectId, input) {
 
   if (content.length > ACTIVITY_INLINE_MAX_CHARS) {
     const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR)
-    const target = await uniquePath(dir, `${dateStamp(new Date(createdAt))}-${slugify(title)}.md`)
+    const fileName = `${dateStamp(new Date(createdAt))}-${slugify(title)}.md`
     const document = markdownDocument(title, content, {
       type: "activity-log",
       created: createdAt,
@@ -2378,7 +2390,7 @@ export async function addLog(projectId, input) {
       lastEdited: createdAt,
       lastEditor: author,
     })
-    await safeWriteTextFile(target, document)
+    const target = await createUniqueTextFile(dir, fileName, document, uniquePath)
     kind = "artifact"
     artifactPath = projectRelative(projectId, target)
     logContent = `Long update archived as [${markdownLinkLabel(title)}](../${artifactPath}).`
@@ -3096,16 +3108,7 @@ export async function createDocument(input = {}) {
   const markdown = markdownDocument(title, parsed.body.replace(/^#\s+.*(?:\r?\n|$)/, "").trim(), {
     type: "text", creator, created: timestamp, lastEditor: creator, lastEdited: timestamp, tags: normalizeList(input.tags),
   })
-  let target
-  for (let attempt = 0; attempt < 100; attempt++) {
-    target = await uniquePathWithNumberSuffix(directory, `${dateStamp()}-${slugify(title)}.md`)
-    try {
-      await safeWriteTextFile(target, markdown, { createOnly: true })
-      break
-    } catch (error) {
-      if (error.code !== "EEXIST" || attempt === 99) throw error
-    }
-  }
+  const target = await createUniqueTextFile(directory, `${dateStamp()}-${slugify(title)}.md`, markdown)
   if (input.projectId) {
     const relative = projectRelative(input.projectId, target)
     await appendActivityEntry(input.projectId, { author: creator, kind: "artifact", artifactPath: relative, title: `Added ${title}`, content: `Added document [${markdownLinkLabel(title)}](../${relative}).` })
