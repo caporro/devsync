@@ -7,6 +7,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import Fastify from "fastify"
 import { registerAgentRoutes } from "./agent-routes.js"
 import { createAuth } from "./auth.js"
+import { startDocumentIndexRefresh } from "./document-index.js"
 import { writeAttribution } from "./attribution.js"
 import { createRequestGuard } from "./request-security.js"
 import { ensureVaultGit, gitPull, gitPush } from "./git.js"
@@ -373,12 +374,12 @@ if (process.env.NODE_ENV !== "test") {
   startAutomationScheduler(app.log)
 }
 
-const documentRefresh = process.env.NODE_ENV === "test" ? null : setInterval(() => {
-  void documentIndex.reconcile().catch((error) => app.log.error({ error }, "document index reconciliation failed"))
-}, 30000)
-documentRefresh?.unref()
+const stopDocumentRefresh = process.env.NODE_ENV === "test" ? null : startDocumentIndexRefresh(
+  documentIndex,
+  (error) => app.log.error({ error }, "document index reconciliation failed")
+)
 app.addHook("onClose", async () => {
-  if (documentRefresh) clearInterval(documentRefresh)
+  stopDocumentRefresh?.()
   await documentIndex.close()
 })
 
