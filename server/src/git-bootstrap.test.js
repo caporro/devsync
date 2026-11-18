@@ -33,3 +33,15 @@ test("Git bootstrap reports the actual outcome when cloning into an empty vault"
   assert.equal(failure.ok, false)
   assert.equal(failure.steps.at(-1).ok, false)
 })
+
+test("Git bootstrap stops when the configured origin cannot be selected", async (t) => {
+  const result = await bootstrap(t, async ({ vault, origin }) => {
+    await exec("git", ["init", vault])
+    await exec("git", ["-C", vault, "remote", "add", "origin", `${origin}-previous`])
+    await fs.writeFile(path.join(vault, ".git", "config.lock"), "")
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.steps.length, 1)
+  assert.match(result.steps[0].command, /^git remote set-url /)
+  assert.equal(result.steps[0].ok, false)
+})
