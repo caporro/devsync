@@ -1,7 +1,7 @@
 import "./env.js"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { appendSystemLogEvent, listSystemLogEvents } from "./system-log.js"
+import { appendSystemLogEvent, iterateSystemLogEvents } from "./system-log.js"
 
 const dataRootDir = path.resolve(process.env.DEVSYNC_DATA_ROOT ?? path.join(process.cwd(), "data"))
 const vaultName = String(process.env.DEVSYNC_VAULT_NAME ?? "devsync-vault").trim() || "devsync-vault"
@@ -174,19 +174,14 @@ export async function markInboxRead(user, input = {}) {
 export async function listMentionInbox(user, options = {}) {
   const userId = userInboxId(user)
   const limit = Math.max(1, Math.min(Number(options.limit ?? 200) || 200, 1000))
-  const [state, systemLog] = await Promise.all([
-    readInboxState(userId),
-    listSystemLogEvents({
-      unbounded: true,
-      action: "mention.created",
-      metadata: { userId },
-    }),
-  ])
-  const lastReadAt = state.lastReadAt ?? null
-  const items = systemLog.items
-    .filter((event) => !event.metadata?.vault || event.metadata.vault === vaultName)
-    .slice(0, limit)
-    .map((event) => ({
+  const { lastReadAt = null } = await readInboxState(userId)
+  let unreadCount = 0
+  const items = []
+  for await (const event of iterateSystemLogEvents({ action: "mention.created", metadata: { userId } })) {
+    if (event.metadata?.vault && event.metadata.vault !== vaultName) continue
+    const unread = !lastReadAt || event.createdAt > lastReadAt
+    if (unread) unreadCount += 1
+    items.push({
       id: event.id,
       actor: event.actor,
       createdAt: event.createdAt,
@@ -196,17 +191,11 @@ export async function listMentionInbox(user, options = {}) {
       summary: event.summary,
       target: event.target,
       targetType: String(event.metadata?.targetType ?? targetTypeFromPath(event.target)),
-      unread: !lastReadAt || event.createdAt > lastReadAt,
+      unread,
       userId,
-    }))
-
-  return {
-    items,
-    lastReadAt,
-    unreadCount: systemLog.items.filter((event) => (
-      (!event.metadata?.vault || event.metadata.vault === vaultName) &&
-      (!lastReadAt || event.createdAt > lastReadAt)
-    )).length,
-    userId,
+    })
+    if (items.length > limit) items.shift()
   }
+
+  return { items: items.reverse(), lastReadAt, unreadCount, userId }
 }
