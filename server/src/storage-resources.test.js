@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { after, test } from "node:test"
+import { parseFrontmatter } from "./markdown-definitions.js"
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "devsync-resources-"))
 Object.assign(process.env, {
@@ -36,5 +37,45 @@ test("simultaneous same-name resources preserve every file and its log link", as
       assert.ok(content.includes(`item-${index}`))
       assert.equal(entries.filter((entry) => entry.artifactPath === file.path).length, 1)
     }
+  }
+})
+
+test("renaming a metadata-only resource keeps the heading separate from the closing delimiter", async () => {
+  const project = await storage.createProject({ name: "metadata-only" })
+  const file = await storage.addLinkArtifact(project.id, { title: "Metadata", url: "https://example.test/metadata" })
+  const original = await storage.readDocument({ projectId: project.id, path: file.path })
+  const location = path.join(storage.dataDir, project.id, file.path)
+  await fs.writeFile(location, `---\nid: "${original.id}"\nsourceUrl: "https://example.test/metadata"\n---`)
+  await storage.renameArtifact(project.id, file.path, { title: "Restored" })
+  const { data, body } = parseFrontmatter((await storage.readDocument({ ref: original.id })).content)
+  assert.equal(data.sourceUrl, "https://example.test/metadata")
+  assert.equal(body, "# Restored")
+})
+
+test("renaming an indexed link preserves its identity, frontmatter and Markdown body", async () => {
+  const project = await storage.createProject({ name: "resource-rename" })
+  const file = await storage.addLinkArtifact(project.id, {
+    title: "Original", url: "https://example.test/source", notes: "## Details\n\nKeep this text.", author: "owner",
+  })
+  const original = await storage.readDocument({ projectId: project.id, path: file.path })
+  const location = path.join(storage.dataDir, project.id, file.path)
+  const annotated = original.content.replace("---\n", '---\ntitle: >\n  Original\ntags: ["rename"]\ncustom:\n  nested: preserved\n')
+  await fs.writeFile(location, annotated)
+  let relativePath = file.path
+  for (const title of ["Renamed", "Final $&"]) {
+    const renamed = await storage.renameArtifact(project.id, relativePath, { title })
+    const document = await storage.readDocument({ ref: original.id })
+    assert.equal(document.path, renamed.path)
+    assert.equal(document.title, title)
+    assert.deepEqual(document.tags, ["rename"])
+    assert.equal(document.author, original.author)
+    assert.deepEqual((await storage.searchFiles({ query: "Details", projectId: project.id, tag: "rename" })).map((match) => match.id), [original.id])
+    const { data, body } = parseFrontmatter(document.content)
+    assert.equal(data.created, parseFrontmatter(original.content).data.created)
+    assert.equal(data.sourceUrl, "https://example.test/source")
+    assert.equal(data.type, "link")
+    assert.deepEqual(data.custom, { nested: "preserved" })
+    assert.equal(body, `# ${title}\n\nSource: https://example.test/source\n\n## Details\n\nKeep this text.`)
+    relativePath = renamed.path
   }
 })

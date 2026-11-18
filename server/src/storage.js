@@ -2672,16 +2672,23 @@ export async function renameArtifact(projectId, relativePath, input = {}) {
 
   const parsed = path.parse(fullPath)
   const target = await uniquePath(parsed.dir, `${slugify(title)}${parsed.ext}`)
+  await assertSafeWritableFile(vaultDir, target)
 
   if (parsed.ext.toLowerCase() === ".md") {
     const raw = await safeReadTextFile(fullPath)
-    const next = raw.startsWith("# ")
-      ? raw.replace(/^# .*(\r?\n)/, `# ${title}$1`)
-      : `# ${title}\n\n${raw}`
-    await safeWriteTextFile(fullPath, next)
+    const header = withDocumentBody(raw, "")
+    const body = raw.slice(header.length)
+    const heading = /^((?:[ \t]*\r?\n)*)# [^\r\n]*/
+    const nextBody = heading.test(body)
+      ? body.replace(heading, (_, spacing) => `${spacing}# ${title}`)
+      : `# ${title}\n\n${body}`
+    // Preserve arbitrary frontmatter. Update an explicit title, including its indented continuation.
+    const nextHeader = header.replace(/^title:[^\r\n]*(?:\r?\n(?!\S)[^\r\n]*)*/gm, () => `title: ${JSON.stringify(title)}`)
+    const separator = header && !header.endsWith("\n") ? "\n" : ""
+    const { fields } = parseFrontmatter(raw)
+    await safeWriteTextFile(fullPath, nextHeader + separator + nextBody, fields.id ? { expectedRevision: documentRevision(raw) } : {})
   }
 
-  await assertSafeWritableFile(vaultDir, target)
   await fs.rename(fullPath, target)
   await documentIndex.reconcile()
   await touchProject(projectId)
