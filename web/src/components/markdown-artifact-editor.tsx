@@ -121,10 +121,15 @@ function formatMetaDate(value?: string) {
     return ""
   }
 
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+
   return new Intl.DateTimeFormat("it-IT", {
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(new Date(value))
+  }).format(date)
 }
 
 export function MarkdownArtifactEditor({
