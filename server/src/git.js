@@ -213,7 +213,7 @@ export async function ensureVaultGit() {
 
     return {
       action: "bootstrap",
-      ok: true,
+      ok: clone.ok,
       summary: clone.ok ? "Vault cloned." : "Vault clone failed. Using local vault.",
       steps: [clone],
     }
