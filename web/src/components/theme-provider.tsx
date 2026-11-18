@@ -31,6 +31,14 @@ function isTheme(value: string | null): value is Theme {
   return THEME_VALUES.includes(value as Theme)
 }
 
+function persistTheme(key: string, theme: Theme) {
+  try {
+    localStorage.setItem(key, theme)
+  } catch {
+    // The theme still applies to this tab when browser storage is unavailable.
+  }
+}
+
 function getSystemTheme(): ResolvedTheme {
   if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
     return "dark"
@@ -85,17 +93,17 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
-    if (isTheme(storedTheme)) {
-      return storedTheme
+    try {
+      const storedTheme = localStorage.getItem(storageKey)
+      return isTheme(storedTheme) ? storedTheme : defaultTheme
+    } catch {
+      return defaultTheme
     }
-
-    return defaultTheme
   })
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme)
+      persistTheme(storageKey, nextTheme)
       setThemeState(nextTheme)
     },
     [storageKey]
@@ -167,7 +175,7 @@ export function ThemeProvider({
                 ? "light"
                 : "dark"
 
-        localStorage.setItem(storageKey, nextTheme)
+        persistTheme(storageKey, nextTheme)
         return nextTheme
       })
     }
@@ -180,8 +188,15 @@ export function ThemeProvider({
   }, [storageKey])
 
   React.useEffect(() => {
+    let storage: Storage
+    try {
+      storage = localStorage
+    } catch {
+      return
+    }
+
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
+      if (event.storageArea !== storage) {
         return
       }
 
