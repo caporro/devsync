@@ -32,6 +32,7 @@ import {
   Txt01Icon,
 } from "@hugeicons/core-free-icons"
 
+import { resolveSelectedThreadId } from "@/application/chat-ui"
 import { ProjectTasksView, TaskStatusSelect, TaskOwnerSelect } from "@/components/project-tasks"
 import { KanbanBoard } from "@/components/kanban-board"
 import { TaskTagsEditor } from "@/components/task-tags"
@@ -4057,11 +4058,12 @@ function WorkspaceApp({
       return
     }
 
-    const threads = agentThreadsQuery.data?.items ?? []
-    if (!selectedAgentThreadId || !threads.some((thread) => thread.id === selectedAgentThreadId)) {
-      setSelectedAgentThreadId(threads[0]?.id ?? null)
+    const threads = agentThreadsQuery.isSuccess ? agentThreadsQuery.data.items : undefined
+    const nextId = resolveSelectedThreadId(selectedAgentThreadId, threads)
+    if (nextId !== selectedAgentThreadId) {
+      setSelectedAgentThreadId(nextId)
     }
-  }, [agentThreadsQuery.data?.items, mainView, selectedAgentThreadId, isCreatingAgentThread])
+  }, [agentThreadsQuery.data, agentThreadsQuery.isSuccess, mainView, selectedAgentThreadId, isCreatingAgentThread])
 
   const scrollAssistantToBottom = useCallback(() => {
     if (mainView !== "agents") {
