@@ -178,7 +178,9 @@ async function currentMcpUser(request) {
     throw rateLimitError("Too many MCP auth attempts", mcpRate.retryAfterSeconds)
   }
 
-  const tokenUser = await verifyMcpToken(bearerToken(request))
+  const tokenUser = await verifyMcpToken(bearerToken(request), (email) =>
+    !auth.isEnabled || auth.hasUser(email)
+  )
   if (tokenUser) {
     resetRateLimit(mcpRateKey)
     return tokenUser
