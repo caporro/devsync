@@ -36,7 +36,7 @@ data/<vault>/
         2026-05-24-configure-proxy.md
       logs/
         activity/
-          2026-05.md
+          000001.md
       work/
         situation.md
 ```
@@ -79,7 +79,7 @@ data/runtime/<vault>/chats/
 | File | Notes |
 | --- | --- |
 | `tasks/README.md` | Generated task index; status and manual order live in each task's frontmatter. |
-| `logs/activity/*` | Activity log segments. |
+| `logs/activity/000001.md`, … | Numbered activity log segments. The legacy single-file input is `logs/activity.md`. |
 | `work/*.md` | Assistant/automation/person-produced outputs. |
 
 Assistant resolution details: [assistant.md](assistant.md).

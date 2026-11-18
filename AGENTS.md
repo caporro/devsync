@@ -34,10 +34,10 @@ Guiding question: what is the smallest, clearest, most predictable solution that
 A Devsync project is a folder under `data/<vault>/projects/`.
 
 Core concepts:
-- `project.json`: project metadata such as name, owner, status, and tags.
+- `project.json`: project metadata such as owner, status, and tags. The folder ID determines the display name.
 - `README.md`: base project notes.
 - `resources/`: raw material, input, sources, uploads, links, notes, images, and PDFs.
-- `logs/activity.md`: append-only project activity log.
+- `logs/activity/000001.md` and subsequent numbered segments: append-only project activity log. Existing `logs/activity.md` is a legacy input.
 - `work/`: material produced or refined by Assistant, automations, or people.
 
 Activity log:
