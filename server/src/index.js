@@ -754,12 +754,18 @@ app.patch("/api/projects/:projectId", async (request, reply) => {
   }
 })
 
+function dispatchProjectEvent(event, log) {
+  void emitAutomationEvent(event, log).catch((err) => {
+    log.error({ err, projectId: event.projectId, eventType: event.type }, "automation event dispatch failed")
+  })
+}
+
 app.post("/api/projects/:projectId/logs", async (request, reply) => {
   try {
     const entry = await addLog(request.params.projectId, request.body ?? {})
     reply.code(201).send(entry)
 
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "project_log.added",
       projectId: request.params.projectId,
       payload: { entry },
@@ -773,7 +779,7 @@ app.post("/api/projects/:projectId/resources/text", async (request, reply) => {
   try {
     const resource = await addTextArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "markdown", artifact: resource, artifactKind: "markdown" },
@@ -787,7 +793,7 @@ app.post("/api/projects/:projectId/resources/link", async (request, reply) => {
   try {
     const resource = await addLinkArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "link", artifact: resource, artifactKind: "link" },
@@ -801,7 +807,7 @@ app.post("/api/projects/:projectId/resources/excalidraw", async (request, reply)
   try {
     const resource = await addExcalidrawArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "excalidraw", artifact: resource, artifactKind: "excalidraw" },
@@ -821,7 +827,7 @@ app.post("/api/projects/:projectId/resources/upload", async (request, reply) => 
     })
     reply.code(201).send(resource)
     const resourceKind = path.extname(resource.name).toLowerCase() === ".md" ? "markdown" : "file"
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: {
