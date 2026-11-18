@@ -1,6 +1,5 @@
 import "./env.js"
 import path from "node:path"
-import fs from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import fastifyMultipart from "@fastify/multipart"
 import fastifyStatic from "@fastify/static"
@@ -51,6 +50,7 @@ import {
   listProjects,
   moveProjectEntry,
   readDocFile,
+  readVaultReadme,
   readDocument,
   readProjectFile,
   saveUpload,
@@ -63,7 +63,6 @@ import {
   updateTask,
   updateProject,
   toggleTask,
-  vaultDir,
   vaultName,
 } from "./storage.js"
 
@@ -672,8 +671,8 @@ app.get("/api/docs/:docId", async (request, reply) => {
 
 app.get("/api/readme", async (request, reply) => {
   try {
-    const readmePath = path.join(vaultDir, "README.md")
-    reply.type("text/markdown; charset=utf-8").send(await fs.readFile(readmePath, "utf8"))
+    const readme = await readVaultReadme()
+    reply.type("text/markdown; charset=utf-8").send(readme)
   } catch (error) {
     sendError(reply, error)
   }

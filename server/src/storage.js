@@ -405,6 +405,10 @@ async function safeReadTextFile(target) {
   return fs.readFile(target, "utf8")
 }
 
+export function readVaultReadme() {
+  return safeReadTextFile(path.join(vaultDir, "README.md"))
+}
+
 async function safeReadBuffer(target) {
   await assertSafeExistingFile(vaultDir, target)
   return fs.readFile(target)
