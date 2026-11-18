@@ -27,7 +27,7 @@ Devsync gives the project a durable context layer:
 Quick Docker trial:
 
 ```bash
-docker run -p 4000:4000 \
+docker run -p 127.0.0.1:4000:4000 \
   -v devsync-data:/data \
   -e AUTH_MODE=none \
   caporro/devsync:latest
@@ -184,6 +184,12 @@ Generate a password hash:
 node scripts/hash-password.mjs
 ```
 
+For a new installation, generate a session secret once and keep it with the deployment secrets for subsequent starts. Export the stored value as `AUTH_SESSION_SECRET` when running Docker. To generate the initial value in your shell, use
+
+```bash
+export AUTH_SESSION_SECRET="$(openssl rand -hex 32)"
+```
+
 Run:
 
 ```bash
@@ -193,7 +199,7 @@ docker run -d \
   -v devsync-data:/data \
   -e AUTH_MODE=password \
   -e 'AUTH_USERS=email@example.com|Name|scrypt$...' \
-  -e AUTH_SESSION_SECRET='change-me-to-a-long-random-string-at-least-32-chars' \
+  -e AUTH_SESSION_SECRET \
   -e AUTH_COOKIE_SECURE=true \
   -e OPENAI_API_KEY='sk-...' \
   caporro/devsync:0.1.30
@@ -238,7 +244,7 @@ DEVSYNC_VAULT_NAME=devsync-vault
 DEVSYNC_DATA_ROOT=/data
 AUTH_MODE=password
 AUTH_USERS=email@example.com|Name|scrypt$...
-AUTH_SESSION_SECRET=change-me-to-a-long-random-string-at-least-32-chars
+# Set AUTH_SESSION_SECRET to the generated secret for this installation.
 AUTH_COOKIE_SECURE=true
 ```
 
