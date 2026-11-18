@@ -91,7 +91,7 @@ function humanizeProjectId(projectId) {
   return String(projectId).replace(/[-_]+/g, " ").trim() || projectId
 }
 
-function assertProjectId(projectId) {
+export function assertProjectId(projectId) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(projectId)) {
     throw Object.assign(new Error("Invalid project id"), { statusCode: 400 })
   }

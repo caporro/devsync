@@ -12,7 +12,7 @@ Object.assign(process.env, {
 })
 await fs.mkdir(process.env.DEVSYNC_WEB_DIST)
 const { app } = await import("./index.js")
-const { createProject, vaultDir } = await import("./storage.js")
+const { createProject, dataDir, listProjects, vaultDir } = await import("./storage.js")
 after(async () => {
   await app.close()
   await fs.rm(root, { recursive: true, force: true })
@@ -42,4 +42,39 @@ test("REST keeps committed writes and reports failures discovering event automat
   assert.equal(read.statusCode, 200)
   assert.equal(read.json().files.resources.length, 1)
   assert.ok(read.json().activity.entries.some((entry) => entry.content === "An activity"))
+})
+
+test("Assistant and automations support storage-compatible legacy project IDs", async () => {
+  const { getAssistantConfig } = await import("./assistant-config.js")
+  const { listAutomationDefinitions } = await import("./automation-definitions.js")
+  const id = "Legacy_Q.1"
+  const dir = path.join(dataDir, id)
+  await fs.mkdir(path.join(dir, "automations"), { recursive: true })
+  await fs.writeFile(path.join(dir, "assistant.md"), "---\ntitle: Legacy Assistant\n---\nLocal instructions")
+  await fs.writeFile(path.join(dir, "automations", "legacy.md"), "# Legacy automation")
+
+  assert.equal((await getAssistantConfig(id)).title, "Legacy Assistant")
+  assert.equal((await listAutomationDefinitions({ projectId: id }))[0].source.projectId, id)
+  await assert.rejects(getAssistantConfig("invalid/id"), { statusCode: 400 })
+  await assert.rejects(listAutomationDefinitions({ projectId: "invalid/id" }), { statusCode: 400 })
+})
+
+test("a scheduler pass reports an unreadable project and visits later projects", async (t) => {
+  const { runScheduledAutomations } = await import("./automation-triggers.js")
+  await createProject({ name: "scheduler-one" })
+  await createProject({ name: "scheduler-two" })
+  const projects = await listProjects()
+  const [first, second] = projects
+  const visited = []
+  const errors = []
+  const failure = new Error("fixture failed to read automation directory")
+  const readdir = fs.readdir
+  t.mock.method(fs, "readdir", async (dir, options) => {
+    if (dir === path.join(dataDir, first.id, "automations")) throw failure
+    if (dir === path.join(dataDir, second.id, "automations")) visited.push(second.id)
+    return readdir(dir, options)
+  })
+  await runScheduledAutomations({ error: (data) => errors.push(data) })
+  assert.deepEqual(errors, [{ err: failure, projectId: first.id }])
+  assert.deepEqual(visited, [second.id])
 })

@@ -1,16 +1,10 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { dataDir, vaultDir } from "./storage.js"
+import { assertProjectId, dataDir, vaultDir } from "./storage.js"
 import { hasFrontmatterKey, normalizeList, parseFrontmatter, readIfExists } from "./markdown-definitions.js"
 
 const globalAutomationsDir = path.join(vaultDir, "automations")
-
-function assertProjectId(projectId) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(projectId)) {
-    throw Object.assign(new Error("Invalid project id"), { statusCode: 400 })
-  }
-}
 
 function isMarkdownFile(entry) {
   return entry.isFile() && path.extname(entry.name).toLowerCase() === ".md"

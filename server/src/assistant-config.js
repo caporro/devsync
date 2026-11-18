@@ -1,7 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { dataDir, vaultDir } from "./storage.js"
+import { assertProjectId, dataDir, vaultDir } from "./storage.js"
 import { hasFrontmatterKey, normalizeList, parseFrontmatter, readIfExists } from "./markdown-definitions.js"
 
 const ASSISTANT_FILE = "assistant.md"
@@ -53,12 +53,6 @@ export const BASE_ASSISTANT_PROMPT = [
   "",
   "Skills are reusable task instructions loaded with tools, not separate agents.",
 ].join("\n")
-
-function assertProjectId(projectId) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(projectId)) {
-    throw Object.assign(new Error("Invalid project id"), { statusCode: 400 })
-  }
-}
 
 function projectRoot(projectId) {
   assertProjectId(projectId)
