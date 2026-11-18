@@ -330,6 +330,7 @@ Default Docker paths:
 
 ```txt
 /data/devsync-vault/
+/data/runtime/
 /data/auth/
 /data/system/
 /data/users/
@@ -588,11 +589,7 @@ Docker logs:
 docker logs -f devsync
 ```
 
-Minimum backup:
-
-```txt
-data/
-```
+Back up the entire mounted data root with all writers stopped, plus the vault parent if the legacy projects path is mounted separately. Keep the deployment configuration and current credentials in the installation’s protected backup system. Record the snapshot time so that subsequent account changes and MCP token revocations can be reconciled before reopening a restored copy. See the [backup and restore runbook](docs/reference/vault-layout.md#backup-and-restore) for archive commands, checksum checks and a repeatable offline drill.
 
 System Log records events such as:
 
@@ -618,7 +615,7 @@ data/users/<userId>/inbox-state.json
 
 Recommended upgrade flow:
 
-1. back up the vault;
+1. complete the backup described above;
 2. update the image;
 3. restart;
 4. check the healthcheck;
