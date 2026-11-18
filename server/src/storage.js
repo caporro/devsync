@@ -47,6 +47,9 @@ const LEGACY_TASKS_README_FILE = "readme.md"
 const EXCALIDRAW_EXTENSION = ".excalidraw"
 const ACTIVITY_INLINE_MAX_CHARS = Number(process.env.DEVSYNC_ACTIVITY_INLINE_MAX_CHARS ?? 800)
 const ACTIVITY_LOG_ENTRIES_PER_FILE = Number(process.env.DEVSYNC_ACTIVITY_LOG_ENTRIES_PER_FILE ?? 50)
+if (!Number.isSafeInteger(ACTIVITY_LOG_ENTRIES_PER_FILE) || ACTIVITY_LOG_ENTRIES_PER_FILE < 1) {
+  throw new Error("DEVSYNC_ACTIVITY_LOG_ENTRIES_PER_FILE must be a positive safe integer")
+}
 const DEFAULT_ACTIVITY_LOG_FILES = Number(process.env.DEVSYNC_ACTIVITY_LOG_FILES ?? 2)
 
 function resolveVaultName() {

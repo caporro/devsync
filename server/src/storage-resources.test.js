@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -105,4 +106,19 @@ test("project, activity, task and document reads cannot reserve an absent projec
   const legacy = await app.inject({ url: "/api/projects/legacy-folder", headers })
   assert.equal(legacy.statusCode, 200)
   assert.equal(legacy.json().id, "legacy-folder")
+})
+
+test("storage startup rejects invalid activity segment sizes and accepts positive integers", () => {
+  const key = "DEVSYNC_ACTIVITY_LOG_ENTRIES_PER_FILE"
+  const moduleUrl = new URL("./storage.js", import.meta.url).href
+  const args = ["--input-type=module", "--eval", `await import(${JSON.stringify(moduleUrl)})`]
+  for (const [size, valid] of [[undefined, true], ["1", true], ["50", true], ["0", false], ["-2", false], ["2.5", false], ["bad", false]]) {
+    const env = { ...process.env }
+    if (size === undefined) delete env[key]
+    else env[key] = size
+    const result = spawnSync(process.execPath, args, { cwd: root, env, encoding: "utf8" })
+    assert.ifError(result.error)
+    assert.equal(result.status, valid ? 0 : 1, `${key}=${size}: ${result.stderr}`)
+    if (!valid) assert.ok(result.stderr.includes(key))
+  }
 })
