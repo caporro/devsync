@@ -3,6 +3,7 @@ import path from "node:path"
 
 import { dataDir, vaultDir } from "./storage.js"
 import { hasFrontmatterKey, normalizeList, parseFrontmatter, readIfExists } from "./markdown-definitions.js"
+import { normalizeModelId, readModelEnv } from "./model-selection.js"
 
 const ASSISTANT_FILE = "assistant.md"
 const LEGACY_VAULT_SYSTEM_FILE = "system.md"
@@ -110,18 +111,9 @@ function normalizeAssistantAccess(data, key, legacyKey) {
   return null
 }
 
-function resolveAssistantModel(data, fallback) {
-  return String(
-    (data.model_env ? process.env[String(data.model_env)] : undefined)
-      ?? data.model
-      ?? data.model_default
-      ?? fallback
-  ).trim()
-}
-
 function normalizeAssistantConfig() {
-  const model = process.env.DEVSYNC_ASSISTANT_MODEL
-    ?? process.env.DEVSYNC_AGENT_MODEL
+  const model = readModelEnv("DEVSYNC_ASSISTANT_MODEL")
+    ?? readModelEnv("DEVSYNC_AGENT_MODEL")
     ?? "openai:gpt-4.1-mini"
 
   return {
@@ -129,7 +121,7 @@ function normalizeAssistantConfig() {
     key: ASSISTANT_ID,
     title: "Assistant",
     description: "Main Devsync chat assistant.",
-    model: String(model).trim(),
+    model,
     tools: ["filesystem", "use_skill", "list_tasks", "read_task", "create_task", "update_task", "append_task_comment", "toggle_task", "reorder_tasks", "delete_task"],
     read: ["**/*"],
     write: ["tasks/**", "resources/**", "work/**", "automations/**"],
@@ -142,7 +134,7 @@ function normalizeAssistantDefinition(raw, filePath, source, fallbackModel) {
   return {
     title: String(data.title ?? data.name ?? "").trim(),
     description: String(data.description ?? "").trim(),
-    model: resolveAssistantModel(data, fallbackModel),
+    model: normalizeModelId(readModelEnv(data.model_env) ?? data.model ?? data.model_default ?? fallbackModel),
     tools: normalizeAssistantTools(data),
     read: normalizeAssistantAccess(data, "read", "reads"),
     write: normalizeAssistantAccess(data, "write", "writes"),
@@ -265,7 +257,7 @@ export async function getAssistantConfig(projectId = null) {
     ...base,
     title: projectAssistant?.title || vaultAssistant?.title || base.title,
     description: projectAssistant?.description || vaultAssistant?.description || base.description,
-    model: projectAssistant?.model || vaultAssistant?.model || base.model,
+    model: normalizeModelId(projectAssistant?.model ?? vaultAssistant?.model ?? base.model),
     tools: uniqueList(base.tools, ...assistantChain.map((assistant) => assistant.tools)),
     read: declaredRead.length
       ? uniqueList(...declaredRead.map((assistant) => assistant.read))
