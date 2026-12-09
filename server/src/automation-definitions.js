@@ -3,6 +3,7 @@ import path from "node:path"
 
 import { assertProjectId, dataDir, vaultDir } from "./storage.js"
 import { hasFrontmatterKey, normalizeList, parseFrontmatter, readIfExists } from "./markdown-definitions.js"
+import { normalizeModelId, readModelEnv } from "./model-selection.js"
 
 const globalAutomationsDir = path.join(vaultDir, "automations")
 
@@ -47,9 +48,9 @@ async function loadAutomationFile(filePath, source) {
   const { data, body } = parseFrontmatter(raw)
   const key = String(data.key ?? data.id ?? path.basename(filePath, ".md")).trim()
   const id = source.type === "project" ? `project:${source.projectId}:${key}` : `global:${key}`
-  const model = (data.model_env ? process.env[String(data.model_env)] : undefined)
+  const model = readModelEnv(data.model_env)
     ?? data.model
-    ?? process.env.DEVSYNC_AGENT_MODEL
+    ?? readModelEnv("DEVSYNC_AGENT_MODEL")
     ?? data.model_default
     ?? "openai:gpt-4.1-mini"
 
@@ -58,7 +59,7 @@ async function loadAutomationFile(filePath, source) {
     key,
     title: String(data.title ?? data.name ?? key).trim(),
     description: String(data.description ?? "").trim(),
-    model: String(model).trim(),
+    model: normalizeModelId(model),
     tools: normalizeTools(data),
     trigger: String(data.trigger ?? "manual").trim() || "manual",
     cron: String(data.cron ?? "").trim(),
