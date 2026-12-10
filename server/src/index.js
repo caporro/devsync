@@ -1,6 +1,5 @@
 import "./env.js"
 import path from "node:path"
-import fs from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import fastifyMultipart from "@fastify/multipart"
 import fastifyStatic from "@fastify/static"
@@ -8,6 +7,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import Fastify from "fastify"
 import { registerAgentRoutes } from "./agent-routes.js"
 import { createAuth } from "./auth.js"
+import { startDocumentIndexRefresh } from "./document-index.js"
 import { writeAttribution } from "./attribution.js"
 import { createRequestGuard } from "./request-security.js"
 import { ensureVaultGit, gitPull, gitPush } from "./git.js"
@@ -51,6 +51,7 @@ import {
   listProjects,
   moveProjectEntry,
   readDocFile,
+  readVaultReadme,
   readDocument,
   readProjectFile,
   saveUpload,
@@ -63,7 +64,6 @@ import {
   updateTask,
   updateProject,
   toggleTask,
-  vaultDir,
   vaultName,
 } from "./storage.js"
 
@@ -178,7 +178,9 @@ async function currentMcpUser(request) {
     throw rateLimitError("Too many MCP auth attempts", mcpRate.retryAfterSeconds)
   }
 
-  const tokenUser = await verifyMcpToken(bearerToken(request))
+  const tokenUser = await verifyMcpToken(bearerToken(request), (email) =>
+    !auth.isEnabled || auth.hasUser(email)
+  )
   if (tokenUser) {
     resetRateLimit(mcpRateKey)
     return tokenUser
@@ -372,12 +374,12 @@ if (process.env.NODE_ENV !== "test") {
   startAutomationScheduler(app.log)
 }
 
-const documentRefresh = process.env.NODE_ENV === "test" ? null : setInterval(() => {
-  void documentIndex.reconcile().catch((error) => app.log.error({ error }, "document index reconciliation failed"))
-}, 30000)
-documentRefresh?.unref()
+const stopDocumentRefresh = process.env.NODE_ENV === "test" ? null : startDocumentIndexRefresh(
+  documentIndex,
+  (error) => app.log.error({ error }, "document index reconciliation failed")
+)
 app.addHook("onClose", async () => {
-  if (documentRefresh) clearInterval(documentRefresh)
+  stopDocumentRefresh?.()
   await documentIndex.close()
 })
 
@@ -670,8 +672,8 @@ app.get("/api/docs/:docId", async (request, reply) => {
 
 app.get("/api/readme", async (request, reply) => {
   try {
-    const readmePath = path.join(vaultDir, "README.md")
-    reply.type("text/markdown; charset=utf-8").send(await fs.readFile(readmePath, "utf8"))
+    const readme = await readVaultReadme()
+    reply.type("text/markdown; charset=utf-8").send(readme)
   } catch (error) {
     sendError(reply, error)
   }
@@ -754,12 +756,18 @@ app.patch("/api/projects/:projectId", async (request, reply) => {
   }
 })
 
+function dispatchProjectEvent(event, log) {
+  void emitAutomationEvent(event, log).catch((err) => {
+    log.error({ err, projectId: event.projectId, eventType: event.type }, "automation event dispatch failed")
+  })
+}
+
 app.post("/api/projects/:projectId/logs", async (request, reply) => {
   try {
     const entry = await addLog(request.params.projectId, request.body ?? {})
     reply.code(201).send(entry)
 
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "project_log.added",
       projectId: request.params.projectId,
       payload: { entry },
@@ -773,7 +781,7 @@ app.post("/api/projects/:projectId/resources/text", async (request, reply) => {
   try {
     const resource = await addTextArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "markdown", artifact: resource, artifactKind: "markdown" },
@@ -787,7 +795,7 @@ app.post("/api/projects/:projectId/resources/link", async (request, reply) => {
   try {
     const resource = await addLinkArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "link", artifact: resource, artifactKind: "link" },
@@ -801,7 +809,7 @@ app.post("/api/projects/:projectId/resources/excalidraw", async (request, reply)
   try {
     const resource = await addExcalidrawArtifact(request.params.projectId, request.body ?? {})
     reply.code(201).send(resource)
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: { resource, resourceKind: "excalidraw", artifact: resource, artifactKind: "excalidraw" },
@@ -821,7 +829,7 @@ app.post("/api/projects/:projectId/resources/upload", async (request, reply) => 
     })
     reply.code(201).send(resource)
     const resourceKind = path.extname(resource.name).toLowerCase() === ".md" ? "markdown" : "file"
-    void emitAutomationEvent({
+    dispatchProjectEvent({
       type: "artifact.added",
       projectId: request.params.projectId,
       payload: {

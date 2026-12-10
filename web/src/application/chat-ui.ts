@@ -2,6 +2,14 @@ import type { Thread } from "@/domain/chat"
 
 const THREAD_TITLE_MAX_LENGTH = 60
 
+export function resolveSelectedThreadId(currentId: string | null, threads?: readonly Pick<Thread, "id">[]) {
+  if (!threads || threads.some((thread) => thread.id === currentId)) {
+    return currentId
+  }
+
+  return threads[0]?.id ?? null
+}
+
 export function getThreadLabel(thread: Pick<Thread, "title"> | null | undefined) {
   return thread?.title ?? "Untitled thread"
 }

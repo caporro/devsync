@@ -1,14 +1,14 @@
 {
   "name": "devsync",
   "private": true,
-  "version": "0.1.30",
+  "version": "0.1.31",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev:server": "node --watch server/src/index.js",
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
-    "check:server": "for file in server/src/*.js; do node --check \"$file\"; done",
+    "check:server": "for file in server/src/*.js; do node --check \"$file\" || exit 1; done",
     "test:server": "node --test server/src/*.test.js",
     "start": "node server/src/index.js",
     "mcp": "node server/src/mcp.js",

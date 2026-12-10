@@ -104,3 +104,27 @@ test("storage writes mention events when content adds a mention", async () => {
   assert.match(inbox.items[0].target, /^logs\/activity\//)
   assert.equal(inbox.items[0].content, "Ping @Bea")
 })
+
+test("streamed log and inbox keep the latest matching events across historic and malformed lines", async (t) => {
+  const { listSystemLogEvents } = await import("./system-log.js")
+  const warnings = t.mock.method(process, "emitWarning", () => {})
+  const metadata = { userId: "stream-reader" }
+  const event = (id, vault) => JSON.stringify({
+    id, action: "mention.created", actor: "stream-author", createdAt: "2026-11-17T12:34:56Z",
+    metadata: { ...metadata, vault, content: "caffè" },
+  })
+  const lines = [event("legacy"), "incomplete record", event("current", "mentions-vault"), event("other", "other-vault")]
+  const systemDir = path.join(tempRoot, "system")
+  await fs.mkdir(systemDir, { recursive: true })
+  await fs.appendFile(path.join(systemDir, "events.ndjson"), lines.join("\r\n") + "\n")
+
+  const log = await listSystemLogEvents({ actor: "stream-author", limit: 2 })
+  assert.deepEqual(log.items.map(({ id }) => id), ["other", "current"])
+  const inbox = await listMentionInbox({ email: metadata.userId }, { limit: 1 })
+  assert.deepEqual(inbox.items.map(({ id, content }) => [id, content]), [["current", "caffè"]])
+  assert.equal(inbox.unreadCount, 2)
+  assert.equal(warnings.mock.callCount(), 1)
+  const [message, options] = warnings.mock.calls[0].arguments
+  assert.match(message, /^system\/events\.ndjson: 1 invalid JSON line\(s\), first at line \d+$/)
+  assert.equal(options.code, "DEVSYNC_SYSTEM_LOG_FORMAT")
+})

@@ -21,8 +21,7 @@ export type ExcalidrawArtifactStatus = {
 }
 
 type ExcalidrawArtifactEditorProps = {
-  content: string | undefined
-  isLoading: boolean
+  content: string
   path: string
   title: string
   onActionsChange: (actions: ExcalidrawArtifactActions | null) => void
@@ -78,8 +77,8 @@ function titleFromExcalidrawContent(content: string, fallback: string) {
   return fallback
 }
 
-function parseInitialData(content: string | undefined, title: string): ExcalidrawInitialDataState {
-  const raw = content?.trim() || emptyExcalidrawDocument(title)
+function parseInitialData(content: string, title: string): ExcalidrawInitialDataState {
+  const raw = content.trim() || emptyExcalidrawDocument(title)
   const data = JSON.parse(raw) as unknown
 
   if (!isRecord(data)) {
@@ -116,7 +115,6 @@ function useResolvedExcalidrawTheme() {
 
 export function ExcalidrawArtifactEditor({
   content,
-  isLoading,
   path,
   title,
   onActionsChange,
@@ -126,10 +124,9 @@ export function ExcalidrawArtifactEditor({
 }: ExcalidrawArtifactEditorProps) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const [isDirty, setIsDirty] = useState(false)
-  const initialContent = content ?? emptyExcalidrawDocument(title)
-  const [sceneTitle, setSceneTitle] = useState(() => titleFromExcalidrawContent(initialContent, title))
-  const lastSavedFingerprintRef = useRef(fingerprintExcalidrawContent(initialContent))
-  const currentContentRef = useRef(initialContent)
+  const [sceneTitle, setSceneTitle] = useState(() => titleFromExcalidrawContent(content, title))
+  const lastSavedFingerprintRef = useRef(fingerprintExcalidrawContent(content))
+  const currentContentRef = useRef(content)
   const hasSeenInitialChangeRef = useRef(false)
   const onDirtyChangeRef = useRef(onDirtyChange)
   const onStatusChangeRef = useRef(onStatusChange)
@@ -147,9 +144,8 @@ export function ExcalidrawArtifactEditor({
   }, [content, title])
 
   useEffect(() => {
-    const nextContent = content ?? emptyExcalidrawDocument(title)
-    lastSavedFingerprintRef.current = fingerprintExcalidrawContent(nextContent)
-    currentContentRef.current = nextContent
+    lastSavedFingerprintRef.current = fingerprintExcalidrawContent(content)
+    currentContentRef.current = content
   }, [content, title])
 
   useEffect(() => {
@@ -257,10 +253,6 @@ export function ExcalidrawArtifactEditor({
   useEffect(() => {
     onActionsChange(api ? { rename: handleRename, save: handleSave } : null)
   }, [api, handleRename, handleSave, onActionsChange])
-
-  if (isLoading) {
-    return <div className="text-sm text-muted-foreground">Loading...</div>
-  }
 
   if (parsed.error || !parsed.data) {
     return (

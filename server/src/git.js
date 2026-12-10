@@ -213,19 +213,27 @@ export async function ensureVaultGit() {
 
     return {
       action: "bootstrap",
-      ok: true,
+      ok: clone.ok,
       summary: clone.ok ? "Vault cloned." : "Vault clone failed. Using local vault.",
       steps: [clone],
     }
   }
 
   const remote = await ensureOriginRemote(VAULT_REPO_URL)
+  if (!remote.ok) {
+    return {
+      action: "bootstrap",
+      ok: false,
+      summary: "Vault repository bootstrap failed.",
+      steps: [remote],
+    }
+  }
   const pull = await gitPull()
 
   return {
     action: "bootstrap",
-    ok: remote.ok && pull.ok,
-    summary: remote.ok && pull.ok ? "Vault repository ready." : "Vault repository bootstrap failed.",
+    ok: pull.ok,
+    summary: pull.ok ? "Vault repository ready." : "Vault repository bootstrap failed.",
     steps: [remote, ...pull.steps],
   }
 }

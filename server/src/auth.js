@@ -281,6 +281,7 @@ export function createAuth() {
   return {
     mode: authMode,
     isEnabled: true,
+    hasUser: (email) => users.has(email),
     currentUser: readSession,
     users: () => [...users.values()].map((user) => publicUser(user, authMode)),
     async login(username, password) {

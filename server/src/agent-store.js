@@ -411,7 +411,7 @@ export async function readAgentThreadAttachment(threadId, attachmentId, userKey)
   return {
     ...publicAttachment(attachment),
     fullPath,
-    stream: createReadStream(fullPath),
+    openStream: () => createReadStream(fullPath),
     buffer: () => fs.readFile(fullPath),
   }
 }

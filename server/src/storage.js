@@ -47,6 +47,9 @@ const LEGACY_TASKS_README_FILE = "readme.md"
 const EXCALIDRAW_EXTENSION = ".excalidraw"
 const ACTIVITY_INLINE_MAX_CHARS = Number(process.env.DEVSYNC_ACTIVITY_INLINE_MAX_CHARS ?? 800)
 const ACTIVITY_LOG_ENTRIES_PER_FILE = Number(process.env.DEVSYNC_ACTIVITY_LOG_ENTRIES_PER_FILE ?? 50)
+if (!Number.isSafeInteger(ACTIVITY_LOG_ENTRIES_PER_FILE) || ACTIVITY_LOG_ENTRIES_PER_FILE < 1) {
+  throw new Error("DEVSYNC_ACTIVITY_LOG_ENTRIES_PER_FILE must be a positive safe integer")
+}
 const DEFAULT_ACTIVITY_LOG_FILES = Number(process.env.DEVSYNC_ACTIVITY_LOG_FILES ?? 2)
 
 function resolveVaultName() {
@@ -91,7 +94,7 @@ function humanizeProjectId(projectId) {
   return String(projectId).replace(/[-_]+/g, " ").trim() || projectId
 }
 
-function assertProjectId(projectId) {
+export function assertProjectId(projectId) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(projectId)) {
     throw Object.assign(new Error("Invalid project id"), { statusCode: 400 })
   }
@@ -293,6 +296,12 @@ async function safeLegacyDir(projectId, dirName) {
   }
 }
 
+async function assertExistingProject(projectId) {
+  if (!(await safeLegacyDir(projectId, ""))) {
+    throw Object.assign(new Error("Project not found"), { statusCode: 404 })
+  }
+}
+
 async function migrateLegacyProjectDir(projectId, legacyName, canonicalName) {
   const legacyDir = await safeLegacyDir(projectId, legacyName)
   if (!legacyDir) return
@@ -405,6 +414,10 @@ async function safeReadTextFile(target) {
   return fs.readFile(target, "utf8")
 }
 
+export function readVaultReadme() {
+  return safeReadTextFile(path.join(vaultDir, "README.md"))
+}
+
 async function safeReadBuffer(target) {
   await assertSafeExistingFile(vaultDir, target)
   return fs.readFile(target)
@@ -413,7 +426,7 @@ async function safeReadBuffer(target) {
 async function safeWriteTextFile(target, content, options = {}) {
   await assertSafeWritableFile(vaultDir, target)
   if (documentIndex.recognizes(target)) return documentIndex.write(target, content, options)
-  await fs.writeFile(target, content, "utf8")
+  await fs.writeFile(target, content, { encoding: "utf8", flag: options.createOnly ? "wx" : "w" })
   return content
 }
 
@@ -510,6 +523,18 @@ async function uniquePathWithNumberSuffix(dir, wantedName, reserved = new Set())
     } catch (error) {
       if (error.code !== "ENOENT") throw error
       return target
+    }
+  }
+}
+
+async function createUniqueTextFile(directory, fileName, content, selectPath = uniquePathWithNumberSuffix) {
+  for (let attempt = 1; ; attempt++) {
+    const target = await selectPath(directory, fileName)
+    try {
+      await safeWriteTextFile(target, content, { createOnly: true })
+      return target
+    } catch (error) {
+      if (error.code !== "EEXIST" || attempt === 100) throw error
     }
   }
 }
@@ -1177,7 +1202,12 @@ async function ensureTaskIndexUnlocked(projectId) {
 }
 
 export function ensureTaskIndex(projectId) {
-  return withTaskLock(projectId, () => ensureTaskIndexUnlocked(projectId))
+  return withTaskLock(projectId, () => ensureExistingProjectTaskIndexUnlocked(projectId))
+}
+
+async function ensureExistingProjectTaskIndexUnlocked(projectId) {
+  await assertExistingProject(projectId)
+  return ensureTaskIndexUnlocked(projectId)
 }
 
 // Explicit maintenance operation: only recover files matching the old task
@@ -1568,6 +1598,7 @@ export async function getActivityLog(projectId, options = {}) {
       ? Math.floor(requestedFileCount)
       : DEFAULT_ACTIVITY_LOG_FILES
 
+  await assertExistingProject(projectId)
   await ensureProjectDirs(projectId)
   await ensureActivityLog(projectId)
 
@@ -1895,6 +1926,7 @@ export async function updateProject(projectId, input) {
 }
 
 export async function getProject(projectId, options = {}) {
+  await assertExistingProject(projectId)
   await ensureProjectDirs(projectId)
   await ensureActivityLog(projectId)
   await ensureTaskIndex(projectId)
@@ -1943,7 +1975,7 @@ export async function addTextArtifact(projectId, input) {
   }
 
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}.md`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}.md`
   const document = markdownDocument(title, content, {
     type: "text",
     created,
@@ -1951,7 +1983,7 @@ export async function addTextArtifact(projectId, input) {
     lastEdited: created,
     lastEditor: creator,
   })
-  await safeWriteTextFile(target, document)
+  const target = await createUniqueTextFile(dir, fileName, document)
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
     author: creator,
@@ -1992,7 +2024,7 @@ export async function addLinkArtifact(projectId, input) {
   const creator = String(input?.author ?? input?.creator ?? "team").trim() || "team"
   const body = [`Source: ${url}`, notes ? `\n${notes}` : ""].join("\n")
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}.md`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}.md`
   const document = markdownDocument(title, body, {
     type: "link",
     sourceUrl: url,
@@ -2002,7 +2034,7 @@ export async function addLinkArtifact(projectId, input) {
     lastEditor: creator,
   })
 
-  await safeWriteTextFile(target, document)
+  const target = await createUniqueTextFile(dir, fileName, document)
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
     author: creator,
@@ -2089,9 +2121,9 @@ export async function addExcalidrawArtifact(projectId, input = {}) {
   const creator = String(input?.author ?? input?.creator ?? "team").trim() || "team"
   const content = normalizeExcalidrawContent(input?.content, title)
   const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR, input?.folder)
-  const target = await uniquePathWithNumberSuffix(dir, `${dateStamp(new Date(created))}-${slugify(title)}${EXCALIDRAW_EXTENSION}`)
+  const fileName = `${dateStamp(new Date(created))}-${slugify(title)}${EXCALIDRAW_EXTENSION}`
 
-  await safeWriteTextFile(target, content)
+  const target = await createUniqueTextFile(dir, fileName, content)
 
   const relativePath = projectRelative(projectId, target)
   await appendActivityEntry(projectId, {
@@ -2275,10 +2307,7 @@ export function appendTaskComment(projectId, relativePath, input = {}) {
     }
     assertNoTaskCommentMarkers(input.content)
     resolveTaskFile(projectId, relativePath)
-    if (!(await safeLegacyDir(projectId, ""))) {
-      throw Object.assign(new Error("Project not found"), { statusCode: 404 })
-    }
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     const existing = await taskRecord(projectId, relativePath)
     const comment = { id: randomUUID(), author, createdAt: nowIso(), content: input.content.trim() }
     const content = withDocumentFields(withTaskComment(existing.content, comment), {
@@ -2370,7 +2399,7 @@ export async function addLog(projectId, input) {
 
   if (content.length > ACTIVITY_INLINE_MAX_CHARS) {
     const dir = await ensureProjectSubdir(projectId, RESOURCES_DIR)
-    const target = await uniquePath(dir, `${dateStamp(new Date(createdAt))}-${slugify(title)}.md`)
+    const fileName = `${dateStamp(new Date(createdAt))}-${slugify(title)}.md`
     const document = markdownDocument(title, content, {
       type: "activity-log",
       created: createdAt,
@@ -2378,7 +2407,7 @@ export async function addLog(projectId, input) {
       lastEdited: createdAt,
       lastEditor: author,
     })
-    await safeWriteTextFile(target, document)
+    const target = await createUniqueTextFile(dir, fileName, document, uniquePath)
     kind = "artifact"
     artifactPath = projectRelative(projectId, target)
     logContent = `Long update archived as [${markdownLinkLabel(title)}](../${artifactPath}).`
@@ -2660,16 +2689,23 @@ export async function renameArtifact(projectId, relativePath, input = {}) {
 
   const parsed = path.parse(fullPath)
   const target = await uniquePath(parsed.dir, `${slugify(title)}${parsed.ext}`)
+  await assertSafeWritableFile(vaultDir, target)
 
   if (parsed.ext.toLowerCase() === ".md") {
     const raw = await safeReadTextFile(fullPath)
-    const next = raw.startsWith("# ")
-      ? raw.replace(/^# .*(\r?\n)/, `# ${title}$1`)
-      : `# ${title}\n\n${raw}`
-    await safeWriteTextFile(fullPath, next)
+    const header = withDocumentBody(raw, "")
+    const body = raw.slice(header.length)
+    const heading = /^((?:[ \t]*\r?\n)*)# [^\r\n]*/
+    const nextBody = heading.test(body)
+      ? body.replace(heading, (_, spacing) => `${spacing}# ${title}`)
+      : `# ${title}\n\n${body}`
+    // Preserve arbitrary frontmatter. Update an explicit title, including its indented continuation.
+    const nextHeader = header.replace(/^title:[^\r\n]*(?:\r?\n(?!\S)[^\r\n]*)*/gm, () => `title: ${JSON.stringify(title)}`)
+    const separator = header && !header.endsWith("\n") ? "\n" : ""
+    const { fields } = parseFrontmatter(raw)
+    await safeWriteTextFile(fullPath, nextHeader + separator + nextBody, fields.id ? { expectedRevision: documentRevision(raw) } : {})
   }
 
-  await assertSafeWritableFile(vaultDir, target)
   await fs.rename(fullPath, target)
   await documentIndex.reconcile()
   await touchProject(projectId)
@@ -2970,7 +3006,7 @@ function taskListOptions(input) {
 export function listTasks(projectId, options = {}) {
   return withTaskLock(projectId, async () => {
     const query = taskListOptions(options)
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     const today = nowIso().slice(0, 10)
     const tasks = (await listTaskRecordsUnlocked(projectId, query)).filter((task) => {
       const overdue = Boolean(task.deadline && task.deadline < today && !["done", "rejected"].includes(task.status))
@@ -3039,7 +3075,7 @@ export async function listAllTasks() {
 
 export function readTask(projectId, relativePath) {
   return withTaskLock(projectId, async () => {
-    await ensureTaskIndexUnlocked(projectId)
+    await ensureExistingProjectTaskIndexUnlocked(projectId)
     return taskRecord(projectId, relativePath)
   })
 }
@@ -3096,16 +3132,7 @@ export async function createDocument(input = {}) {
   const markdown = markdownDocument(title, parsed.body.replace(/^#\s+.*(?:\r?\n|$)/, "").trim(), {
     type: "text", creator, created: timestamp, lastEditor: creator, lastEdited: timestamp, tags: normalizeList(input.tags),
   })
-  let target
-  for (let attempt = 0; attempt < 100; attempt++) {
-    target = await uniquePathWithNumberSuffix(directory, `${dateStamp()}-${slugify(title)}.md`)
-    try {
-      await safeWriteTextFile(target, markdown, { createOnly: true })
-      break
-    } catch (error) {
-      if (error.code !== "EEXIST" || attempt === 99) throw error
-    }
-  }
+  const target = await createUniqueTextFile(directory, `${dateStamp()}-${slugify(title)}.md`, markdown)
   if (input.projectId) {
     const relative = projectRelative(input.projectId, target)
     await appendActivityEntry(input.projectId, { author: creator, kind: "artifact", artifactPath: relative, title: `Added ${title}`, content: `Added document [${markdownLinkLabel(title)}](../${relative}).` })

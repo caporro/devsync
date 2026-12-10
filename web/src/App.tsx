@@ -32,6 +32,7 @@ import {
   Txt01Icon,
 } from "@hugeicons/core-free-icons"
 
+import { resolveSelectedThreadId } from "@/application/chat-ui"
 import { ProjectTasksView, TaskStatusSelect, TaskOwnerSelect } from "@/components/project-tasks"
 import { KanbanBoard } from "@/components/kanban-board"
 import { TaskTagsEditor } from "@/components/task-tags"
@@ -2413,6 +2414,7 @@ function AssistantChatView({
                   onValueChange={handleVoiceInputChange}
                 />
                 <Button
+                  aria-label="Send message to assistant"
                   className="size-10 rounded-full p-0"
                   disabled={!input.trim() || isSending}
                   type="submit"
@@ -2587,6 +2589,17 @@ function PlaceholderView({ title }: { title: string }) {
         Content not available yet.
       </div>
     </section>
+  )
+}
+
+function FileReadStatus({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
+  if (!error) return <TextFileView content={undefined} isLoading />
+
+  return (
+    <div className="flex items-center gap-2">
+      <span role="alert" className="text-sm text-destructive">{error.message}</span>
+      <Button onClick={onRetry} type="button" variant="outline">Retry</Button>
+    </div>
   )
 }
 
@@ -3097,6 +3110,8 @@ function MoveEntryDialog({
 function ArtifactView({
   content,
   isLoading,
+  readError,
+  onRetry,
   isSaving,
   projectId,
   artifact,
@@ -3116,6 +3131,8 @@ function ArtifactView({
 }: {
   content: string | undefined
   isLoading: boolean
+  readError: Error | null
+  onRetry: () => void
   isSaving: boolean
   projectId: string
   artifact: ProjectFile
@@ -3152,12 +3169,13 @@ function ArtifactView({
   }
 
   if (isExcalidrawFile(artifact.name)) {
+    if (content === undefined) return <FileReadStatus error={readError} onRetry={onRetry} />
+
     return (
       <Suspense fallback={<div className="text-sm text-muted-foreground">Loading...</div>}>
         <ExcalidrawArtifactEditor
           key={artifact.path}
           content={content}
-          isLoading={isLoading}
           path={artifact.path}
           title={displayFileTitle(artifact)}
           onActionsChange={onDrawingActionsChange}
@@ -3170,20 +3188,12 @@ function ArtifactView({
   }
 
   if (isMarkdownFile(artifact.name)) {
-    if (isLoading) {
-      return (
-        <TextFileView
-          content={content}
-          isLoading={isLoading}
-        />
-      )
-    }
+    if (content === undefined) return <FileReadStatus error={readError} onRetry={onRetry} />
 
     return (
       <MarkdownArtifactEditor
         key={artifact.path}
         content={content}
-        isLoading={false}
         isSaving={isSaving}
         commandFiles={commandFiles}
         commandUsers={commandUsers}
@@ -4049,11 +4059,12 @@ function WorkspaceApp({
       return
     }
 
-    const threads = agentThreadsQuery.data?.items ?? []
-    if (!selectedAgentThreadId || !threads.some((thread) => thread.id === selectedAgentThreadId)) {
-      setSelectedAgentThreadId(threads[0]?.id ?? null)
+    const threads = agentThreadsQuery.isSuccess ? agentThreadsQuery.data.items : undefined
+    const nextId = resolveSelectedThreadId(selectedAgentThreadId, threads)
+    if (nextId !== selectedAgentThreadId) {
+      setSelectedAgentThreadId(nextId)
     }
-  }, [agentThreadsQuery.data?.items, mainView, selectedAgentThreadId, isCreatingAgentThread])
+  }, [agentThreadsQuery.data, agentThreadsQuery.isSuccess, mainView, selectedAgentThreadId, isCreatingAgentThread])
 
   const scrollAssistantToBottom = useCallback(() => {
     if (mainView !== "agents") {
@@ -6372,13 +6383,8 @@ function WorkspaceApp({
                     />
                   ) : mainView === "task" && selectedTask ? (
                     isMarkdownFile(selectedTask.name) ? (
-                      taskQuery.isError && !taskQuery.data ? (
-                        <div role="alert" className="text-sm text-destructive">{taskQuery.error.message}</div>
-                      ) : taskQuery.isLoading ? (
-                        <TextFileView
-                          content={undefined}
-                          isLoading={taskQuery.isLoading}
-                        />
+                      taskQuery.data === undefined ? (
+                        <FileReadStatus error={taskQuery.error} onRetry={() => void taskQuery.refetch()} />
                       ) : (
                         <div>
                           <div className="mx-auto mb-4 flex max-w-3xl flex-wrap gap-2">
@@ -6390,8 +6396,7 @@ function WorkspaceApp({
                           </div>
                         <MarkdownArtifactEditor
                           key={`${selectedTask.path}:${taskQuery.data?.descriptionContent ?? ""}`}
-                          content={taskQuery.data?.descriptionContent ?? taskQuery.data?.content}
-                          isLoading={false}
+                          content={taskQuery.data.descriptionContent ?? taskQuery.data.content}
                           isSaving={Boolean(busyAction)}
                           commandFiles={markdownCommandFiles}
                           commandUsers={commandUsers}
@@ -6445,16 +6450,12 @@ function WorkspaceApp({
                     )
                   ) : mainView === "generated-file" && selectedGenerated ? (
                     isMarkdownFile(selectedGenerated.name) ? (
-                      generatedQuery.isLoading ? (
-                        <TextFileView
-                          content={generatedQuery.data}
-                          isLoading={generatedQuery.isLoading}
-                        />
+                      generatedQuery.data === undefined ? (
+                        <FileReadStatus error={generatedQuery.error} onRetry={() => void generatedQuery.refetch()} />
                       ) : (
                         <MarkdownArtifactEditor
                           key={selectedGenerated.path}
                           content={generatedQuery.data}
-                          isLoading={false}
                           isSaving={busyAction === "generated-content"}
                           commandFiles={markdownCommandFiles}
                           commandUsers={commandUsers}
@@ -6544,6 +6545,8 @@ function WorkspaceApp({
                       commandUsers={commandUsers}
                       content={artifactQuery.data}
                       isLoading={artifactQuery.isLoading}
+                      readError={artifactQuery.error}
+                      onRetry={() => void artifactQuery.refetch()}
                       isSaving={busyAction === "artifact-content" || busyAction === "excalidraw-content"}
                       projectId={project!.id}
                       onDelete={handleDeleteArtifact}
@@ -6696,6 +6699,7 @@ function WorkspaceApp({
                               onValueChange={setLogContent}
                             />
                             <Button
+                              aria-label="Post to activity log"
                               className="size-10 rounded-full p-0"
                               disabled={!canWrite || (!logContent.trim() && logPendingFiles.length === 0)}
                               type="submit"
