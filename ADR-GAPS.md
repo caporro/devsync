@@ -1,0 +1,76 @@
+# Devsync · Lacune aperte su main
+
+Consultazione facoltativa. Le istruzioni operative sono in [AGENTS.md](AGENTS.md). Le [proposte critiche](ADR-CRITICAL-TASKS.md) richiedono una decisione separata. I riferimenti SEC e DATA rimandano alle schede dell’[audit tecnico del 9 dicembre](AUDIT-2026-12-09.md). Gli scostamenti sono rilevati nei sorgenti. Nessuna conclusione su dati o installazioni reali.
+
+## MUST · Da adeguare
+
+<a id="g01"></a>
+
+### G01 · ADR-001, 005 e 006 · Percorso utente in Playwright
+
+[La CI](.github/workflows/ci.yml) controlla i push, esegue test Node con integrazioni su disco, Vitest in ambiente Node, build e test Docker. Manca una suite Playwright dal browser al vault. Un errore dopo il salvataggio o al cambio di identità può sfuggire ai controlli attuali.
+
+**Chiusura** — Concordare l’esecuzione in CI rispettando il divieto di avvio automatico da parte dell’agente. Su vault sintetico provare login, creazione e modifica di un task, commento, riapertura dal servizio, conflitto e accesso negato. Coprire anche i percorsi a rischio modificati. Verificare che i casi richiesti siano eseguiti sui push di lavoro e integrazione e sul candidato al rilascio, con fallimento osservabile se la persistenza si interrompe.
+
+<a id="g02"></a>
+
+### G02 · ADR-007 · Diagnosi di una singola esecuzione
+
+In [automation-triggers.js](server/src/automation-triggers.js) e [automation-runtime.js](server/src/automation-runtime.js) i passaggi pianificati riportano l’identità della definizione. Manca un identificativo della singola esecuzione condiviso dalla selezione al risultato e alle scritture. Dopo un errore è difficile decidere se ripetere l’azione.
+
+**Chiusura** — Simulare due esecuzioni della stessa definizione, con un errore dopo una scrittura. Da ciascun ID ricostruire ora, fase, esito ed effetti senza esporre contenuti o credenziali. Il recupero deve evitare effetti doppi.
+
+<a id="g03"></a>
+
+### G03 · ADR-008 e 011 · Limiti delle automazioni
+
+**SEC-02** · [Definizione](server/src/automation-definitions.js) ed [esecuzione](server/src/automation-runtime.js) riprendono gli strumenti e i permessi dichiarati nel file. Manca un confronto indipendente con i permessi concedibili all’autore. Si rischiano operazioni oltre il mandato.
+
+**Chiusura** — Con provider e strumenti simulati verificare che esecuzione manuale, eventi e pianificazione consentano solo strumenti, letture e scritture autorizzati. Provare l’assenza di effetti fuori ambito.
+
+<a id="g04"></a>
+
+### G04 · ADR-008 · Separazione degli eventi personali
+
+**SEC-06** · Il [registro applicativo](server/src/system-log.js) sotto la radice dati è condiviso. I filtri REST e MCP non impongono insieme vault e titolare per i dati personali. Lo [stato di lettura](server/src/mentions.js) è per utente. Con più contesti si rischiano visibilità impropria e notifiche perse.
+
+**Chiusura** — Con due utenti e due vault sintetici nella stessa radice verificare da REST e MCP la separazione dei metadati privati e delle notifiche, mantenendo gli eventi condivisi autorizzati. Gestire in modo conservativo i record storici senza contesto certo.
+
+<a id="g05"></a>
+
+### G05 · ADR-009 · Conversioni dei vecchi archivi
+
+**DATA-01** · In [storage.js](server/src/storage.js) la conversione di `plan/` non ha una protezione comune a tutti gli avvii. Il convertitore del diario considera sufficiente trovare un segmento. Un’interruzione può lasciare visibile solo parte del diario. I [test dei task](server/src/tasks.test.js) provano la ripresa dei metadati, un caso diverso dalla conversione concorrente della directory.
+
+**Chiusura** — Su dati sintetici avviare due inizializzazioni, gestire collisioni e interrompere la conversione a ogni fase. Dopo il riavvio verificare tutti i task, proprietari, ordine, commenti e tre segmenti del diario senza perdite o duplicati. Conservare gli originali fino alla verifica.
+
+<a id="g06"></a>
+
+### G06 · ADR-001 e 011 · Salvataggi concorrenti negli editor
+
+**DATA-03** · Il [client](web/src/lib/api.ts) salva risorse, disegni e file di lavoro senza inviare la revisione letta. Le [route dedicate](server/src/index.js) non richiedono la revisione come fa l’API documenti. Un secondo editor può sovrascrivere una modifica più recente.
+
+**Chiusura** — Verificare sulle route effettive e con due editor in Playwright che il primo salvataggio persista e il secondo, obsoleto, riceva 409 mantenendo la bozza. Dopo riconciliazione verificare la rilettura e la compatibilità dei client supportati.
+
+<a id="g07"></a>
+
+### G07 · ADR-002, 008 e 014 · Configurazione Compose
+
+**SEC-13** · Il [Compose ordinario](docker-compose.yml) compila dalla copia locale e riprende opzioni di accesso dall’ambiente. Il comando nella sezione produzione del [README](README.md#production-deploy) da solo non seleziona l’immagine verificata né assicura le impostazioni per un servizio condiviso. Si rischia di riusare la configurazione di sviluppo.
+
+**Chiusura** — Separare chiaramente le due destinazioni. Con valori fittizi controllare la configurazione risultante senza stampare segreti. Il percorso di produzione deve usare l’immagine verificata, autenticazione, cookie sicuri e configurazione coerente col proxy HTTPS. Una configurazione locale inadatta deve fermarsi prima dell’avvio.
+
+## MUST · Non verificato
+
+| Quando | Riscontro da ottenere |
+|---|---|
+| V01 · ADR-001, 005 e 012 · Integrazione | Verificare protezioni, esito di Actions e casi eseguiti sugli SHA proposto e integrato. La presenza del workflow non attesta un risultato. |
+| V02 · ADR-002, 010 e 014 · Consegna Docker | La CI prova localmente AMD64 e poi costruisce entrambe le architetture. Collegare tag, SHA, versione MCP e applicativa, manifest e digest alle prove sui pacchetti effettivi, inclusa ARM64. Verificare la disponibilità sul canale. Per eventuali installazioni gestite verificare anche digest attivo, ricevuta, salute, login e apertura progetto autorizzati. |
+| V03 · ADR-009 · Prima di intervenire sui dati | Il [ripristino sintetico](scripts/restore.test.mjs) è separato dalla suite ordinaria. Verificare l’ultimo ripristino pertinente in isolamento, compresi allegati, revoche e scritture successive. Misurare il tempo di ricostruzione dell’indice. |
+| V04 · ADR-006, 008 e 011 · Dipendenze o client modificati | Ripetere installazione, audit, build e prove su clone pulito con entrambi i lockfile. Controllare provenienza, permessi, versioni e combinazioni compatibili di client web e MCP, inclusi errore e campo assente. |
+| V05 · ADR-007 e 008 · Esercizio | La salute HTTP riporta processo e modalità di autenticazione. Simulare separatamente problemi di indice, storage e provider, distinguere le funzioni ancora disponibili e cercare marcatori sintetici nei log diagnostici. |
+
+## SHOULD · Raccomandazioni
+
+- **ADR-001** · Non risulta un hook di pre-commit versionato. Valutare un richiamo ai controlli rapidi senza rete, conservando la verifica anche senza hook.
+- **ADR-009** · Concordare con chi gestisce i dati la perdita tollerabile e il tempo di recupero. Confrontarli con frequenza delle copie e tempi misurati.

@@ -90,34 +90,25 @@ It does not need to replace your whole stack. It gives your stack a shared conte
 
 ## Local Run
 
-Build + start:
+[Agent instructions](AGENTS.md) · [Open ADR gaps](ADR-GAPS.md) · [Critical proposals](ADR-CRITICAL-TASKS.md)
+
+Use Node 24.22.1 and npm in a fresh checkout. For a first check without installation or server startup, follow [the agent guide](AGENTS.md#first-check-from-the-repository-root). Install the root and web dependencies before building.
 
 ```bash
-npm install
+npm ci
+npm --prefix web ci
 npm run build
-npm start
 ```
 
-Open:
-
-```txt
-http://127.0.0.1:4000
-```
-
-Local config:
-
-```bash
-cp .env.example .env
-```
-
-Minimum:
+Before starting the server, review [environment settings](docs/reference/env-vars.md) and any existing `.env`. Use a new data directory for tests. Startup can initialize a vault, run migrations and start scheduled automations. For private local use, create a root `.env` only if absent. For example, in a clean environment with no overrides or external integrations configured, use
 
 ```env
+HOST=127.0.0.1
 AUTH_MODE=none
 DEVSYNC_VAULT_NAME=devsync-vault
-DEVSYNC_AGENT_MODEL=openai:gpt-4.1-mini
-OPENAI_API_KEY=sk-...
 ```
+
+Only use unauthenticated mode on a private loopback interface. Configure a model and its provider credentials separately if using AI features. With launch authorized, run `npm start` from the root and open [the local app](http://127.0.0.1:4000).
 
 ### Run Developing
 

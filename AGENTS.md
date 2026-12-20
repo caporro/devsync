@@ -1,171 +1,57 @@
-# Devsync - Agent Operating Manual
+# Devsync · Agent operating manual
 
-> When in doubt, choose the simplest solution that works. KISS and YAGNI are project rules, not preferences.
+Start from `main`. Read the relevant [README](README.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md). Keep external contributions on the documented public path. The maintainer workflow below applies to agents acting for the maintainer. Contributors need no private services or access to LogsMe.
 
-## 0. Scope
-This repository contains Devsync: a filesystem-first system for managing team project documentation, resources, work, and activity logs.
+## First check from the repository root
 
-Main structure:
-- `server/`: Node/Fastify backend, HTTP API, filesystem storage, MCP server.
-- `web/`: React/Vite frontend.
-- `data/<vault>/`: local runtime data. The vault name is defined by `DEVSYNC_VAULT_NAME`.
-- `data/<vault>/projects/`: local projects. Each folder is one project.
-- root: Docker, compose, README, shared config.
+Use Node 24.22.1 as in [CI](.github/workflows/ci.yml), npm and a POSIX shell. No package install, vault, credentials, network or server is needed.
 
-Operating rule:
-- If the request concerns APIs, storage, MCP, or filesystem behavior, work in `server/`.
-- If it concerns UI/UX, components, or client state, work in `web/`.
-- Touch both only for end-to-end integrations or API contract changes.
-
-## 1. Philosophy
-Devsync must stay simple, readable, and maintainable by AI agents.
-
-Non-negotiable principles:
-1. KISS: fewer moving parts, fewer abstractions, less magic.
-2. YAGNI: do not build future layers until the current product path needs them.
-3. Filesystem first: data must remain inspectable and versionable with git.
-4. No database until it is truly needed. If needed, prefer SQLite.
-5. Make the real path work first, then refine.
-6. If a feature requires a lot of architecture, it is probably too early.
-
-Guiding question: what is the smallest, clearest, most predictable solution that solves the current need?
-
-## 2. Domain
-A Devsync project is a folder under `data/<vault>/projects/`.
-
-Core concepts:
-- `project.json`: project metadata such as owner, status, and tags. The folder ID determines the display name.
-- `README.md`: base project notes.
-- `resources/`: raw material, input, sources, uploads, links, notes, images, and PDFs.
-- `logs/activity/000001.md` and subsequent numbered segments: append-only project activity log. Existing `logs/activity.md` is a legacy input.
-- `work/`: material produced or refined by Assistant, automations, or people.
-
-Activity log:
-- Must behave like a chat: older entries above, newer entries below.
-- The input must stay sticky at the bottom in the UI.
-- If a text log is long, store it as a `.md` resource and keep only the link in the log.
-- Uploads must add an entry to the log.
-
-## 3. Current Product
-Current scope includes:
-- project management;
-- resource/work file management;
-- ingestion from uploads, links, and textarea;
-- activity log;
-- project metadata;
-- Assistant chat;
-- assistant roles and project/vault instructions;
-- automation definitions, manual runs, event triggers, and scheduled runs;
-- MCP server with authenticated tools.
-
-Still out of scope unless explicitly requested:
-- live external integrations beyond configured tools;
-- automatic commit import;
-- complex RBAC or organization permissions.
-
-## 4. Backend
-Stack:
-- Node ESM.
-- Fastify.
-- Filesystem storage.
-- Node MCP server.
-
-Patterns:
-- Keep APIs thin in `server/src/index.js`.
-- Keep filesystem logic in `server/src/storage.js`.
-- Keep MCP logic in `server/src/mcp.js`.
-- Avoid additional frameworks unless there is a concrete need.
-- Prefer small, testable functions over premature classes or service layers.
-
-Filesystem rules:
-- Never save outside `data/<vault>/`.
-- Always validate project ids and relative paths.
-- Prevent path traversal.
-- Do not read binary files as UTF-8 unless they are known text files.
-- For download/preview, use streams or buffers with the correct MIME type.
-- Do not delete user data without explicit confirmation.
-
-## 5. Frontend
-Stack:
-- React + Vite + TypeScript.
-- TanStack Query.
-- Tailwind/shadcn style.
-- Hugeicons where already used.
-
-UI principles:
-- Operational tool, not a landing page.
-- Dense, readable, predictable layout.
-- No useless decorative components.
-- Avoid hidden state or magic behavior.
-- Every destructive action must be confirmed.
-
-Project view:
-- Left sidebar: global navigation and projects.
-- Center area: selected content.
-- Right rail: activity log, Assistant/automations, resources, work, tasks.
-- Activity input always visible at the bottom.
-
-## 6. Data Contracts
-Keep files human-friendly and agent-friendly.
-
-Preferences:
-- Small, stable JSON for structured metadata.
-- Markdown for narrative content.
-- Append-only activity log with machine-readable markers.
-- Readable, safe file names.
-- No complex index if a directory scan is enough.
-
-Before changing a data format:
-1. Verify compatibility with existing data.
-2. Keep migration simple or preserve backward compatibility.
-3. Update the README if the contract changes.
-
-## 7. Testing
-Use pragmatic tests for the touched path.
-
-Useful commands:
-```bash
-npm start
-npm run build
-npm --prefix web run lint
-node --check server/src/index.js
-npm run mcp
+```sh
+npm run check:server && node --test server/src/rate-limit.test.js
 ```
 
-E2E/UI rule:
-- Do not run e2e tests automatically.
-- Do not start servers automatically.
-- Do not open browsers automatically.
-- Do not perform interactive UI verification unless the user explicitly asks for it.
+Expect clean syntax, two passing tests covering blocking, expiry and reset, zero skipped and exit 0. **Never start servers, run E2E tests or open browsers automatically. Interactive UI verification requires an explicit request.** Apply these restrictions to the commands below.
 
-For visual bugs:
-- Verify raw data through the API before changing CSS.
-- For file previews, check bytes, MIME type, and browser rendering.
-- Do not guess through trial and error when the cause is unclear.
+## Keep the product simple
 
-## 8. Operating Mode
-Default: Builder Mode.
-- Read the minimum useful context.
-- Make small, local changes.
-- Do not introduce unrelated refactors.
-- Do not install dependencies without a strong reason.
-- Do not create abstractions "for the future".
-- Explain tradeoffs only when they are needed for a decision.
+- Default to Builder Mode. Read the minimum useful context, make small local changes and explain tradeoffs when a decision requires them. Apply KISS and YAGNI. Make the real path work first. Avoid unrelated refactors, speculative abstractions, new frameworks or dependencies without a concrete reason. Improve simplicity, reliability, readability or operability.
+- Keep HTTP APIs small and explicit in [index.js](server/src/index.js) with Node ESM and Fastify, filesystem logic in [storage.js](server/src/storage.js), MCP in [mcp.js](server/src/mcp.js) and [mcp-server.js](server/src/mcp-server.js). Prefer small testable functions. Work in `web/` for UI and client state. Touch both for end-to-end integrations or API contracts. Docker, Compose and shared configuration live at the root.
+- [The vault](docs/reference/vault-layout.md) owns project data. Keep it human-readable, Git-compatible and inside the selected vault (`data/<vault>/` by default). Preserve the existing separation of runtime chats, identity data, system events and user state. Validate IDs, relative paths and containment. Reject traversal. Use streams or buffers and correct MIME types for binaries. Never delete user data without explicit consent.
+- Under `projects/<id>/`, the folder names the project, `project.json` holds metadata and `README.md` holds notes. Use `resources/` for inputs, uploads and links, `work/` for outputs and [tasks/](docs/reference/tasks.md) for self-contained Markdown tasks. Keep numbered `logs/activity/` segments append-only with machine-readable markers. Preserve legacy `logs/activity.md`. Log uploads and link long entries to Markdown resources.
+- Use small stable JSON, Markdown, readable safe names and directory scans when adequate. Keep SQLite as a rebuildable [document index](docs/reference/documents.md). Introduce a database only for a proven need, preferring SQLite. Preserve existing formats or supply a simple tested migration. Update README and the relevant contract together.
+- [Assistant](docs/reference/assistant.md), roles, skills and manual, event or scheduled automations must keep all writes scoped, auditable and filesystem-first. Preserve authenticated HTTP MCP access. Keep live integrations beyond configured tools, automatic commit imports and complex organization permissions out of scope unless requested. Never hardcode secrets. Report failures explicitly.
+- Keep React, Vite, TypeScript, TanStack Query, Tailwind/shadcn and existing Hugeicons conventions. Use a dense, predictable operational UI with dark and light themes, clear state and no decorative clutter. Keep navigation and projects on the left, content centered and activity, Assistant, automations, resources, work and tasks on the right. Show older activity first and keep input visible at the bottom. Confirm every destructive action.
 
-If a solution looks elegant but increases moving parts, choose a simpler one.
+## Local setup and verification
 
-## 9. Invariants
-Always preserve:
-1. Data readable from the filesystem.
-2. Git/version-control compatibility.
-3. Small, predictable APIs.
-4. No hardcoded secrets.
-5. Assistant and automation writes must stay permission-scoped, auditable, and filesystem-first.
-6. UI consistent with dark/light themes.
-7. Explicit errors, no dangerous silent fallbacks.
+- Work in a disposable copy with a clean environment. Review scripts and registry access before installing. `npm ci` and `npm --prefix web ci` replace local dependencies from the two lockfiles. Inspect [configuration](docs/reference/env-vars.md) before any launch. The server reads the root `.env`. Use [the example](.env.example) only in a clean local copy without overwriting existing settings. Use a new synthetic `DEVSYNC_DATA_ROOT`, a dedicated `DEVSYNC_VAULT_NAME`, no legacy `DEVSYNC_DATA_DIR` override, no real provider, mail or Git sync credentials. Never commit secrets, vault data, private logs or customer files.
+- With launch authorized, follow [Local Run](README.md#local-run). `npm run build` produces `web/dist`, then `npm start` serves the app. For development run `npm run dev:server` and `npm run dev:web` separately. After an authorized local start, `curl http://127.0.0.1:4000/api/health` should return HTTP 200, `ok` true and the configured auth mode. Use loopback only with `AUTH_MODE=none`. Check the Vite port printed from 5173 and its API proxy, normally port 4000. `npm run mcp` runs the separate stdio service. Startup and reads can initialize data, migrate legacy structures and index documents. HTTP startup can also initialize Git and run scheduled automations. Never reuse a live mount. Stop and clean only resources created for the test, even on failure.
+- Before committing, inspect the staged diff and check docs and links. Reproduce each fix and retain the regression. Run the first check plus static checks, relevant units and fast integrations. Use synthetic data, simulate providers and destinations, and verify responses and effects with authorized and denied identities. When impact is uncertain run the ordinary full suite within the launch restrictions. Keep the first error. Report missing, skipped, empty or unstable tests and stop only dependent actions.
+- **Server** — `npm run test:server` runs Node unit and integration tests using temporary storage and Fastify injection. For focused coverage run `node --test` with the relevant files in `server/src/`. Check authentication, token ownership and attribution, permission limits, stale revisions, task comments, document search, Git behavior and automation effects. Use Git and a writable temporary directory. Check both sides of any API or MCP change, including absent fields, failures and supported older clients.
+- **Web** — `npm --prefix web run lint`, `npm --prefix web test -- --run` and `npm run build` cover lint, Vitest in Node and TypeScript/Vite build. Check routes, chat state, themes and Markdown handling. For visual defects inspect API data before CSS. Check preview bytes, MIME and browser rendering within authorization. Establish the cause before editing. Browser coverage is pending. With explicit authorization use Playwright for E2E and verify persisted results by reopening from the service.
+- **Data** — Test legacy migrations, interruption and recovery on synthetic data. With tar and server dependencies run `node --test scripts/restore.test.mjs` separately. Verify restored documents, comments, attachments and revoked tokens. Follow [backup and recovery](docs/reference/vault-layout.md#backup-and-restore) before risky changes. Stop writers with authorization and protect the complete data root, separate mounts and configuration. Account for newer writes and revocations before rollback. Never migrate, reindex or restore real data without specific approval.
 
-## 10. Goal
-Every change must improve at least one of:
-`simplicity`, `reliability`, `readability`, `operability`.
+## Git for each maintainer repository
 
-If it improves nothing, do not make it.
+1. Before writing, name each repository and its purpose in chat. Announce newly discovered repositories before editing and confirm any scope extension. Read area instructions. Keep read-only requests free of side effects.
+2. Before development refresh remote references. Check base, branch, status, diff, staging, incoming and outgoing commits, other branches, worktrees and stashes. Preserve prior changes even within shared files. Clarify inseparable changes. Discarding work, rewriting history and cherry-picking require an explicit decision.
+3. Resume existing work in its checkout. For new work fast-forward the base and create a feature branch before editing. Report divergence or unexpected commits. Prefer one active branch. Agree on any parallel writes first, using separate branches and worktrees for independent work and one writer per shared file. Integrate one at a time.
+4. As soon as a logical unit can be verified, review diff, staging and quick checks. Propose a commit containing only that unit and await confirmation. Before any independent work in the same repository, even on the same branch, make the approved commit or agree on suspension and isolation. A new request grants no approval.
+5. On completion, interruption or handoff report each repository, branch, your changes and earlier ones, commit, push, merge, checks and remaining work. Propose the next step until closure. Each approval covers only the named repositories and operations. After commit-only approval keep the commit local and propose the push, destination and effects.
+6. Present the result, diff, SHA, target, tests and limits. Verify CI on the proposed SHA or obtain a specific exception with equivalent checks before and after. Propose direct merge without a PR and wait for approval. Respect protections. Recheck if the base advances and seek fresh approval if the result changes.
+7. Propose push and cleanup explicitly. Verify the remote SHA after every approved push. After pushing the integrated branch recheck CI or the agreed equivalent and align the primary checkout if safe and idle. Remove only approved, fully integrated, unused branches and extra worktrees from this activity with no work to preserve.
+8. Merge approval excludes release. Obtain separate maintainer confirmation for the version, destination and operation before tagging, publishing, deploying or rolling back. Use a verified integrated commit. A feature branch release requires an explicit exception for that branch and release. Existing controls still apply.
+
+## CI publishes images only on release tags
+
+[Actions](.github/workflows/ci.yml) runs on pushes and pull requests. Preserve both blocking `npm audit --audit-level=moderate` checks (root and web, registry access required), tests, lint, build and the offline AMD64 image check. Review dependencies, Actions, permissions and provenance. Verify the complete critical regression on the same candidate before tagging. If a necessary test is missing, report the gap before proceeding.
+
+In `caporro/devsync` pushing a matching `v<version>` tag publishes Linux AMD64 and ARM64 images to Docker Hub. Verify both package versions, MCP version, tag, SHA, manifest and digests, including each delivered platform. Check availability of the published image. The AMD64 test precedes the final multi-architecture build. No running installation is updated by this workflow.
+
+For a separately authorized managed installation, confirm the operator, target, tested tagged image, compatible clients, migration and recovery plan. Use persistent storage, password auth, HTTPS and secure cookies. The ordinary Compose file builds locally and inherits environment settings. Verify the actual configuration before use. Infrastructure work requires a separate mandate. Never install manually over SSH. Follow the authorized target’s release process for the verified tag. Stop before deployment if that process is unclear. Verify receipt, active digest, [health](README.md#operate) (HTTP 200, `ok` true and expected auth mode), login and opening a permitted project. Check actual effects before retrying. Each production deployment including rollback requires fresh approval.
+
+## Records and collaboration
+
+- [ADR-GAPS.md](ADR-GAPS.md) is optional during development. When resolving a known gap, verify and update it in the same change, retaining remaining issues. [ADR-CRITICAL-TASKS.md](ADR-CRITICAL-TASKS.md) lists proposals. Only the maintainer assigns work.
+- For shared decisions in the maintainer environment, use LogsMe via MCP. Find the project and subject with `search_notes`, confirm location with `get_note_context` and read relevant notes with `get_note`. Separate proposals from approved decisions. When an agent is addressed by name, use `load_agent` and clarify only ambiguous matches. Keep the role until explicitly changed. For a specific task call `load_mission` with `task_id`, adding `include_agent: false` only if a role is already selected. Assignments and snapshots do not change that role. Ordinary development needs no task.
+- Follow the selected instructions and explicit embeds within higher-level rules and actual permissions. Read only relevant skill notes or `SKILL.md` via `read_attachment`, verifying version and hash. Report missing sources and pause only dependent work. Keep operational decisions in the repository. For an assigned LogsMe task use `get_task` to check status and active runs before resuming. Deliver results, checks and limits via `add_task_comment` and update status with `task_command` only within the assignment. Do not send external messages without authorization.
