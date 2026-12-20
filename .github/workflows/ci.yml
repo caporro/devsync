@@ -67,6 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
       IMAGE_NAME: caporro/devsync
     steps:
       - name: Checkout
