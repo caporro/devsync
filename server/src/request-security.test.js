@@ -14,7 +14,7 @@ Object.assign(process.env, {
 await fs.mkdir(process.env.DEVSYNC_WEB_DIST)
 await fs.writeFile(path.join(process.env.DEVSYNC_WEB_DIST, "index.html"), "<!doctype html><html></html>")
 const { app } = await import("./index.js")
-const { createProject, dataDir } = await import("./storage.js")
+const { createProject, dataDir, vaultDir } = await import("./storage.js")
 await createProject({ name: "probe" })
 after(async () => { await app.close(); await fs.rm(root, { recursive: true, force: true }) })
 
@@ -72,4 +72,22 @@ test("rejected nested folder writes leave no directories outside the vault", asy
     await assert.rejects(createDocument({ projectId: "probe", folder: "escape/created-outside", title: "Escape", content: "Blocked write" }), { statusCode: 400 })
     assert.deepEqual(await fs.readdir(outside), [])
   } finally { await fs.unlink(link) }
+})
+
+test("vault README uses the same regular file checks as project reads", async () => {
+  const readme = path.join(vaultDir, "README.md")
+  const ordinary = path.join(vaultDir, "fixture.md")
+  await fs.writeFile(ordinary, "# Internal note\n")
+  await fs.symlink(ordinary, readme)
+  const unavailable = await app.inject({ method: "GET", url: "/api/readme" })
+  assert.equal(unavailable.statusCode, 400)
+  await fs.unlink(readme)
+
+  const missing = await app.inject({ method: "GET", url: "/api/readme" })
+  assert.equal(missing.statusCode, 404)
+  await fs.writeFile(readme, "# Vault notes\n")
+  const valid = await app.inject({ method: "GET", url: "/api/readme" })
+  assert.equal(valid.statusCode, 200)
+  assert.match(valid.headers["content-type"], /^text\/markdown/)
+  assert.equal(valid.body, "# Vault notes\n")
 })

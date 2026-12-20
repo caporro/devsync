@@ -27,7 +27,7 @@ Devsync gives the project a durable context layer:
 Quick Docker trial:
 
 ```bash
-docker run -p 4000:4000 \
+docker run -p 127.0.0.1:4000:4000 \
   -v devsync-data:/data \
   -e AUTH_MODE=none \
   caporro/devsync:latest
@@ -184,6 +184,12 @@ Generate a password hash:
 node scripts/hash-password.mjs
 ```
 
+For a new installation, generate a session secret once and keep it with the deployment secrets for subsequent starts. Export the stored value as `AUTH_SESSION_SECRET` when running Docker. To generate the initial value in your shell, use
+
+```bash
+export AUTH_SESSION_SECRET="$(openssl rand -hex 32)"
+```
+
 Run:
 
 ```bash
@@ -193,10 +199,10 @@ docker run -d \
   -v devsync-data:/data \
   -e AUTH_MODE=password \
   -e 'AUTH_USERS=email@example.com|Name|scrypt$...' \
-  -e AUTH_SESSION_SECRET='change-me-to-a-long-random-string-at-least-32-chars' \
+  -e AUTH_SESSION_SECRET \
   -e AUTH_COOKIE_SECURE=true \
   -e OPENAI_API_KEY='sk-...' \
-  caporro/devsync:0.1.30
+  caporro/devsync:0.1.31
 ```
 
 Notes:
@@ -216,7 +222,7 @@ docker compose up -d
 
 The GitHub workflow runs syntax checks, backend/frontend tests, lint, build, and dependency audits on pushes and pull requests. It then builds and tests the production AMD64 image without network access, and builds both `linux/amd64` and `linux/arm64` with Buildx. Node 24.22.1 is pinned in CI and both Docker stages, and builds pull fresh base images.
 
-Publishing is limited to `v*` tags in `caporro/devsync`, after all checks pass. The tag must exactly match the version in both `package.json` files, for example `v0.1.30`. A stable release publishes `caporro/devsync:0.1.30`, `latest`, and a commit SHA tag, with SBOM and provenance attestations. Branches and pull requests never publish images.
+Publishing is limited to `v*` tags in `caporro/devsync`, after all checks pass. The tag must exactly match the version in both `package.json` files, for example `v0.1.31`. A stable release publishes `caporro/devsync:0.1.31`, `latest`, and a commit SHA tag, with SBOM and provenance attestations. Branches and pull requests never publish images.
 
 Configure these GitHub Actions repository settings before publishing:
 
@@ -238,7 +244,7 @@ DEVSYNC_VAULT_NAME=devsync-vault
 DEVSYNC_DATA_ROOT=/data
 AUTH_MODE=password
 AUTH_USERS=email@example.com|Name|scrypt$...
-AUTH_SESSION_SECRET=change-me-to-a-long-random-string-at-least-32-chars
+# Set AUTH_SESSION_SECRET to the generated secret for this installation.
 AUTH_COOKIE_SECURE=true
 ```
 
@@ -324,6 +330,7 @@ Default Docker paths:
 
 ```txt
 /data/devsync-vault/
+/data/runtime/
 /data/auth/
 /data/system/
 /data/users/
@@ -556,7 +563,7 @@ Use `append_log` for project diaries and updates; long entries become linked Mar
 
 `append_task_comment` adds a dated, attributed reply in the same task Markdown, without requiring a client revision. REST and the task UI expose the same operation. Existing comments are preserved through description/metadata edits and cannot be changed through those APIs. The UI displays the discussion separately from the description editor. See [task comments](docs/reference/tasks.md#comments).
 
-See the [0.1.30 release notes](docs/releases/0.1.30.md) for the timestamp-recognition fix in historical filename recovery, the [0.1.29 release notes](docs/releases/0.1.29.md) for comments, tags, MCP project creation and audit filters, and the [update for Marco](docs/releases/0.1.29-per-marco.md) for examples and the scope agreed after his proposals. The [0.1.28 upgrade notes](docs/releases/0.1.28.md) cover legacy migration and recovery of old truncated filenames.
+See the [0.1.31 release and upgrade notes](docs/releases/0.1.31.md) for security and reliability fixes. See the [0.1.30 release notes](docs/releases/0.1.30.md) for the timestamp-recognition fix in historical filename recovery, the [0.1.29 release notes](docs/releases/0.1.29.md) for comments, tags, MCP project creation and audit filters, and the [update for Marco](docs/releases/0.1.29-per-marco.md) for examples and the scope agreed after his proposals. The [0.1.28 upgrade notes](docs/releases/0.1.28.md) cover legacy migration and recovery of old truncated filenames.
 
 Planning/Gantt has been removed. Tasks, My Tasks and task tools remain available. Existing `vault-plan.json` and `gantt.json` files are preserved unchanged and are no longer read or updated.
 
@@ -582,11 +589,7 @@ Docker logs:
 docker logs -f devsync
 ```
 
-Minimum backup:
-
-```txt
-data/
-```
+Back up the entire mounted data root with all writers stopped, plus the vault parent if the legacy projects path is mounted separately. Keep the deployment configuration and current credentials in the installation’s protected backup system. Record the snapshot time so that subsequent account changes and MCP token revocations can be reconciled before reopening a restored copy. See the [backup and restore runbook](docs/reference/vault-layout.md#backup-and-restore) for archive commands, checksum checks and a repeatable offline drill.
 
 System Log records events such as:
 
@@ -612,7 +615,7 @@ data/users/<userId>/inbox-state.json
 
 Recommended upgrade flow:
 
-1. back up the vault;
+1. complete the backup described above;
 2. update the image;
 3. restart;
 4. check the healthcheck;

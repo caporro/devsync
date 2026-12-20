@@ -30,7 +30,7 @@ await fs.mkdir(webDist, { recursive: true })
 await fs.writeFile(path.join(webDist, "index.html"), "<!doctype html><html></html>\n", "utf8")
 
 const { app } = await import("./index.js")
-const { hashThreadUserKey } = await import("./agent-store.js")
+const { hashThreadUserKey, readAgentThreadAttachment } = await import("./agent-store.js")
 const {
   appendAgentRunEvent,
   canSubscribeToAgentRunStream,
@@ -827,6 +827,12 @@ test("assistant threads are stored in runtime outside the vault", async () => {
 
   assert.equal(download.statusCode, 200)
   assert.equal(download.body, "hello")
+
+  // Model input uses buffer() only. Missing bytes must produce one handled
+  // rejection, without opening a second file stream with no error listener.
+  await fs.unlink(path.join(tempRoot, upload.json().path))
+  const missing = await readAgentThreadAttachment(threadId, upload.json().id, userKey)
+  await assert.rejects(missing.buffer(), { code: "ENOENT" })
 })
 
 test("assistant run streams are scoped to the thread user", () => {

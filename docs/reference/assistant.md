@@ -68,7 +68,7 @@ Base Assistant defaults:
 
 ```txt
 model: DEVSYNC_ASSISTANT_MODEL, then DEVSYNC_AGENT_MODEL, then openai:gpt-4.1-mini
-tools: filesystem, use_skill
+tools: filesystem, use_skill, list_tasks, read_task, create_task, update_task, append_task_comment, toggle_task, reorder_tasks, delete_task
 read: **/*
 write: tasks/**, resources/**, work/**, automations/**
 ```

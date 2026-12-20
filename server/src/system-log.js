@@ -8,6 +8,7 @@ const systemLogDir = path.join(dataRootDir, "system")
 const systemLogFile = path.join(systemLogDir, "events.ndjson")
 const DEFAULT_SYSTEM_LOG_LIMIT = 200
 const MAX_SYSTEM_LOG_LIMIT = 1000
+let lastFormatWarning = ""
 
 function nowIso() {
   return new Date().toISOString()
@@ -41,12 +42,7 @@ export async function appendSystemLogEvent(input = {}) {
   return event
 }
 
-export async function listSystemLogEvents(options = {}) {
-  const limit = Math.max(
-    1,
-    Math.min(Number(options.limit ?? DEFAULT_SYSTEM_LOG_LIMIT) || DEFAULT_SYSTEM_LOG_LIMIT, MAX_SYSTEM_LOG_LIMIT)
-  )
-  const unbounded = options.unbounded === true
+export async function* iterateSystemLogEvents(options = {}) {
   const actionFilter = typeof options.action === "string" ? options.action.trim() : ""
   for (const name of ["actor", "authenticatedBy"]) {
     if (options[name] !== undefined && typeof options[name] !== "string") {
@@ -81,19 +77,29 @@ export async function listSystemLogEvents(options = {}) {
     !actionFilter || String(event.action ?? "") === actionFilter
   )
 
+  let file
   try {
-    const raw = await fs.readFile(systemLogFile, "utf8")
-    const events = []
+    file = await fs.open(systemLogFile, "r")
+  } catch (error) {
+    if (error.code === "ENOENT") return
+    throw error
+  }
 
-    for (const line of raw.split(/\r?\n/).filter(Boolean)) {
-      let event = null
-
+  let lineNumber = 0
+  let firstInvalidLine = 0
+  let invalidLines = 0
+  try {
+    for await (const line of file.readLines({ crlfDelay: Infinity })) {
+      lineNumber++
+      if (!line) continue
+      let event
       try {
         event = JSON.parse(line)
       } catch {
-        // ignore malformed line
+        invalidLines++
+        if (firstInvalidLine === 0) firstInvalidLine = lineNumber
+        continue
       }
-
       if (
         event &&
         matchesAction(event) &&
@@ -101,24 +107,31 @@ export async function listSystemLogEvents(options = {}) {
         (!authenticatedByFilter || event.authenticatedBy === authenticatedByFilter) &&
         isMetadataMatch(event.metadata)
       ) {
-        events.push(event)
+        yield event
       }
     }
-
-    const baseIndex = unbounded ? 0 : Math.max(0, events.length - limit)
-
-    return {
-      path: path.relative(dataRootDir, systemLogFile).split(path.sep).join("/"),
-      items: events.slice(baseIndex).reverse(),
+    const warning = invalidLines ? `system/events.ndjson: ${invalidLines} invalid JSON line(s), first at line ${firstInvalidLine}` : ""
+    if (warning && warning !== lastFormatWarning) {
+      process.emitWarning(warning, { code: "DEVSYNC_SYSTEM_LOG_FORMAT" })
     }
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return {
-        path: path.relative(dataRootDir, systemLogFile).split(path.sep).join("/"),
-        items: [],
-      }
-    }
+    lastFormatWarning = warning
+  } finally {
+    await file.close()
+  }
+}
 
-    throw error
+export async function listSystemLogEvents(options = {}) {
+  const limit = Math.ceil(Math.max(
+    1,
+    Math.min(Number(options.limit ?? DEFAULT_SYSTEM_LOG_LIMIT) || DEFAULT_SYSTEM_LOG_LIMIT, MAX_SYSTEM_LOG_LIMIT)
+  ))
+  const events = []
+  for await (const event of iterateSystemLogEvents(options)) {
+    events.push(event)
+    if (options.unbounded !== true && events.length > limit) events.shift()
+  }
+  return {
+    path: path.relative(dataRootDir, systemLogFile).split(path.sep).join("/"),
+    items: events.reverse(),
   }
 }

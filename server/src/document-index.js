@@ -51,6 +51,23 @@ export function referenceId(reference) {
   throw error("Invalid document reference")
 }
 
+export function startDocumentIndexRefresh(index, onError) {
+  let pending = false
+  const timer = setInterval(async () => {
+    if (pending) return
+    pending = true
+    try {
+      await index.reconcile()
+    } catch (error) {
+      onError(error)
+    } finally {
+      pending = false
+    }
+  }, 30_000)
+  timer.unref()
+  return () => clearInterval(timer)
+}
+
 export function createDocumentIndex({ vaultDir, projectsDir, docsDir }) {
   let db
   let initialized = false

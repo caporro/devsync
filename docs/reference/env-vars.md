@@ -86,6 +86,8 @@ The CLI vault overrides `DEVSYNC_VAULT_NAME`.
 | `MISTRAL_API_KEY` | empty | Mistral. |
 | `GROQ_API_KEY` | empty | Groq. |
 
+Assistant and automation definitions can use a literal `model: provider:model-id` or set `model_env` to `DEVSYNC_AGENT_MODEL` or `DEVSYNC_ASSISTANT_MODEL`. An unset or blank model variable uses the definition's normal fallback. Other variable names are rejected.
+
 ## Bedrock
 
 | Variable | Default | Use |

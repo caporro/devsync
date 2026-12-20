@@ -1,6 +1,7 @@
 import { ChatBedrockConverse } from "@langchain/aws"
 import { ChatOpenAI } from "@langchain/openai"
 import { initChatModel } from "langchain/chat_models/universal"
+import { normalizeModelId } from "./model-selection.js"
 
 function envFirst(names) {
   for (const name of names) {
@@ -11,20 +12,6 @@ function envFirst(names) {
   }
 
   return ""
-}
-
-function parseModelString(modelString) {
-  const [provider, ...modelParts] = String(modelString).split(":")
-  const model = modelParts.join(":")
-
-  if (!provider || !model) {
-    throw new Error(`Invalid model string "${modelString}". Expected provider:model.`)
-  }
-
-  return {
-    provider,
-    model,
-  }
 }
 
 function resolveBedrockConverse(model) {
@@ -57,7 +44,10 @@ function resolveOpenAi(model) {
 }
 
 export async function resolveChatModel(modelString) {
-  const { provider, model } = parseModelString(modelString)
+  const modelId = normalizeModelId(modelString)
+  const separator = modelId.indexOf(":")
+  const provider = modelId.slice(0, separator)
+  const model = modelId.slice(separator + 1)
 
   if (["bedrock", "bedrock_converse"].includes(provider)) {
     return resolveBedrockConverse(model)

@@ -122,7 +122,7 @@ async function deleteMcpTokenUnlocked(user, tokenId) {
   return { ok: true }
 }
 
-async function verifyMcpTokenUnlocked(token) {
+async function verifyMcpTokenUnlocked(token, isOwnerActive) {
   const value = String(token ?? "").trim()
 
   if (!value.startsWith(`${TOKEN_PREFIX}_`)) {
@@ -133,7 +133,7 @@ async function verifyMcpTokenUnlocked(token) {
   const expected = hashToken(value)
   const item = store.tokens.find((candidate) => safeEqual(candidate.tokenHash, expected))
 
-  if (!item) {
+  if (!item || !isOwnerActive(item.userEmail)) {
     return null
   }
 
@@ -156,6 +156,6 @@ export function deleteMcpTokenForUser(user, tokenId) {
   return withStoreLock(() => deleteMcpTokenUnlocked(user, tokenId))
 }
 
-export function verifyMcpToken(token) {
-  return withStoreLock(() => verifyMcpTokenUnlocked(token))
+export function verifyMcpToken(token, isOwnerActive) {
+  return withStoreLock(() => verifyMcpTokenUnlocked(token, isOwnerActive))
 }

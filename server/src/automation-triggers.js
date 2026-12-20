@@ -155,12 +155,18 @@ async function safeRunScheduledAutomations(log) {
   }
 }
 
-async function runScheduledAutomations(log) {
+export async function runScheduledAutomations(log) {
   const now = new Date()
   const projects = await listProjects()
 
   for (const project of projects) {
-    const automations = await listAutomationDefinitions({ projectId: project.id })
+    let automations
+    try {
+      automations = await listAutomationDefinitions({ projectId: project.id })
+    } catch (err) {
+      log?.error({ err, projectId: project.id }, "scheduled automation discovery failed")
+      continue
+    }
     const scheduled = automations.filter((automation) => automation.trigger === "schedule" && cronMatches(automation.cron, now))
 
     for (const automation of scheduled) {

@@ -20,7 +20,7 @@ Object.assign(process.env, {
 const storage = await import("./storage.js")
 const { app } = await import("./index.js")
 const { createDevsyncMcpServer } = await import("./mcp-server.js")
-const { createMcpTokenForUser } = await import("./mcp-tokens.js")
+const { createMcpTokenForUser, listMcpTokensForUser } = await import("./mcp-tokens.js")
 const { listSystemLogEvents } = await import("./system-log.js")
 const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: marco, password: "test-password" } })
 assert.equal(login.statusCode, 200)
@@ -188,6 +188,19 @@ test("HTTP MCP personal token retains its authenticated owner despite a declared
   const [event] = await audit("mcp-personal")
   assert.equal(event.actor, "Custode")
   assert.equal(event.authenticatedBy, marco)
+})
+
+test("HTTP MCP rejects a stored personal token when its owner is absent from password auth", async () => {
+  const formerUser = { email: "inactive@example.com", name: "Former member" }
+  const { token } = await createMcpTokenForUser(formerUser)
+  const response = await app.inject({
+    method: "POST",
+    url: "/mcp",
+    headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream" },
+    payload: { jsonrpc: "2.0", id: 1, method: "tools/list" }
+  })
+  assert.equal(response.statusCode, 401)
+  assert.equal((await listMcpTokensForUser(formerUser))[0].lastUsedAt, null)
 })
 
 test("local stdio retains its technical identity with or without a declared agent", async () => {
