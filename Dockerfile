@@ -1,11 +1,11 @@
-FROM node:24.22.1-alpine AS web-build
+FROM node:24.24.0-alpine3.25 AS web-build
 WORKDIR /app
 COPY web/package*.json ./web/
 RUN cd web && npm ci
 COPY web ./web
 RUN cd web && npm run build
 
-FROM node:24.22.1-alpine
+FROM node:24.24.0-alpine3.25
 WORKDIR /app
 ENV NODE_ENV=production
 ENV DEVSYNC_SELF_HOSTED=true
@@ -14,7 +14,7 @@ ENV PORT=4000
 ENV DEVSYNC_DATA_ROOT=/data
 ENV DEVSYNC_VAULT_NAME=devsync-vault
 ENV DEVSYNC_WEB_DIST=/app/web/dist
-RUN apk add --no-cache git
+RUN apk upgrade --no-cache && apk add --no-cache git
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts \
   && npm cache clean --force \

@@ -4,7 +4,7 @@ Start from `main`. Read the relevant [README](README.md), [contribution guide](C
 
 ## First check from the repository root
 
-Use Node 24.22.1 as in [CI](.github/workflows/ci.yml), npm and a POSIX shell. No package install, vault, credentials, network or server is needed.
+Use Node 24.24.0 as in [CI](.github/workflows/ci.yml), npm and a POSIX shell. No package install, vault, credentials, network or server is needed.
 
 ```sh
 npm run check:server && node --test server/src/rate-limit.test.js

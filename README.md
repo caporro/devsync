@@ -92,7 +92,7 @@ It does not need to replace your whole stack. It gives your stack a shared conte
 
 [Agent instructions](AGENTS.md) · [Open ADR gaps](ADR-GAPS.md) · [Critical proposals](ADR-CRITICAL-TASKS.md)
 
-Use Node 24.22.1 and npm in a fresh checkout. For a first check without installation or server startup, follow [the agent guide](AGENTS.md#first-check-from-the-repository-root). Install the root and web dependencies before building.
+Use Node 24.24.0 and npm in a fresh checkout. For a first check without installation or server startup, follow [the agent guide](AGENTS.md#first-check-from-the-repository-root). Install the root and web dependencies before building.
 
 ```bash
 npm ci
@@ -142,7 +142,7 @@ docker compose -f docker-compose.dev.yml up --build
 
 Open `http://127.0.0.1:5173`. The frontend proxies API and MCP requests to the backend; the backend is also available at `http://127.0.0.1:4000`.
 
-This standalone configuration uses Node 24.22.1, mounts the checkout, restarts the backend with Node watch mode, and runs Vite with hot reload. Frontend polling is enabled for bind mounts. The existing `docker-compose.yml` and production image are unchanged.
+This standalone configuration uses Node 24.24.0, mounts the checkout, restarts the backend with Node watch mode, and runs Vite with hot reload. Frontend polling is enabled for bind mounts. The existing `docker-compose.yml` and production image are unchanged.
 
 Backend and frontend dependencies are installed inside separate Docker volumes on first startup. Later starts reuse them; after changing `package.json` or a lockfile, run:
 
@@ -193,7 +193,7 @@ docker run -d \
   -e AUTH_SESSION_SECRET \
   -e AUTH_COOKIE_SECURE=true \
   -e OPENAI_API_KEY='sk-...' \
-  caporro/devsync:0.1.31
+  caporro/devsync:0.1.32
 ```
 
 Notes:
@@ -211,9 +211,9 @@ docker compose up -d
 
 ### CI and Docker Hub releases
 
-The GitHub workflow runs syntax checks, backend/frontend tests, lint, build, and dependency audits on pushes and pull requests. It then builds and tests the production AMD64 image without network access, and builds both `linux/amd64` and `linux/arm64` with Buildx. Node 24.22.1 is pinned in CI and both Docker stages, and builds pull fresh base images.
+The GitHub workflow runs syntax checks, backend/frontend tests, lint, build, and dependency audits on pushes and pull requests. It then builds and tests the production AMD64 image without network access, and builds both `linux/amd64` and `linux/arm64` with Buildx. Node 24.24.0 is pinned in CI and both Docker stages, and builds pull fresh base images.
 
-Publishing is limited to `v*` tags in `caporro/devsync`, after all checks pass. The tag must exactly match the version in both `package.json` files, for example `v0.1.31`. A stable release publishes `caporro/devsync:0.1.31`, `latest`, and a commit SHA tag, with SBOM and provenance attestations. Branches and pull requests never publish images.
+Publishing is limited to `v*` tags in `caporro/devsync`, after all checks pass. The tag must exactly match the version in both `package.json` files, for example `v0.1.32`. A stable release publishes `caporro/devsync:0.1.32`, `latest`, and a commit SHA tag, with SBOM and provenance attestations. Branches and pull requests never publish images.
 
 Configure these GitHub Actions repository settings before publishing:
 
@@ -554,7 +554,7 @@ Use `append_log` for project diaries and updates; long entries become linked Mar
 
 `append_task_comment` adds a dated, attributed reply in the same task Markdown, without requiring a client revision. REST and the task UI expose the same operation. Existing comments are preserved through description/metadata edits and cannot be changed through those APIs. The UI displays the discussion separately from the description editor. See [task comments](docs/reference/tasks.md#comments).
 
-See the [0.1.31 release and upgrade notes](docs/releases/0.1.31.md) for security and reliability fixes. See the [0.1.30 release notes](docs/releases/0.1.30.md) for the timestamp-recognition fix in historical filename recovery, the [0.1.29 release notes](docs/releases/0.1.29.md) for comments, tags, MCP project creation and audit filters, and the [update for Marco](docs/releases/0.1.29-per-marco.md) for examples and the scope agreed after his proposals. The [0.1.28 upgrade notes](docs/releases/0.1.28.md) cover legacy migration and recovery of old truncated filenames.
+See the [0.1.32 release notes](docs/releases/0.1.32.md) for the Node.js, Alpine and dependency updates. See the [0.1.31 release and upgrade notes](docs/releases/0.1.31.md) for security and reliability fixes. See the [0.1.30 release notes](docs/releases/0.1.30.md) for the timestamp-recognition fix in historical filename recovery, the [0.1.29 release notes](docs/releases/0.1.29.md) for comments, tags, MCP project creation and audit filters, and the [update for Marco](docs/releases/0.1.29-per-marco.md) for examples and the scope agreed after his proposals. The [0.1.28 upgrade notes](docs/releases/0.1.28.md) cover legacy migration and recovery of old truncated filenames.
 
 Planning/Gantt has been removed. Tasks, My Tasks and task tools remain available. Existing `vault-plan.json` and `gantt.json` files are preserved unchanged and are no longer read or updated.
 

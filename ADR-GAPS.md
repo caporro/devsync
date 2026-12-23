@@ -62,11 +62,11 @@ In [automation-triggers.js](server/src/automation-triggers.js) e [automation-run
 
 <a id="g08"></a>
 
-### G08 · ADR-001 e 002 · Audit delle dipendenze backend
+### G08 · ADR-001 e 002 · Verifiche dopo gli aggiornamenti di sicurezza
 
-Il [lockfile](package-lock.json) include `semver@7.8.0`. L’[audit backend](https://github.com/caporro/devsync/actions/runs/50678691172) è fallito per l’avviso `GHSA-rfgr-cjwv-66j6` di gravità moderata. I controlli successivi sono stati saltati. La [policy di sicurezza](SECURITY.md#security-expectations) richiede audit superati prima del rilascio.
+L’[audit backend](https://github.com/caporro/devsync/actions/runs/50678691172) si era fermato su `semver@7.8.0` e i controlli successivi erano stati saltati. La preparazione della 0.1.32 aggiorna [backend](package-lock.json) e [frontend](web/package-lock.json). Il 23 dicembre 2026 entrambi gli audit locali con `npm audit --audit-level=moderate` hanno riportato zero vulnerabilità sui lockfile aggiornati.
 
-**Chiusura** — Risolvere l’avviso e verificare sul candidato entrambi gli audit con soglia `moderate` invariata, le prove sui componenti interessati e i controlli saltati.
+**Chiusura** — Prima del tag, ripetere sul commit candidato entrambi gli audit con la stessa soglia, completare la regressione richiesta, inclusi [i percorsi Playwright](#g01), e verificare i controlli saltati. Vedi la [policy di sicurezza](SECURITY.md#security-expectations).
 
 ## MUST · Non verificato
 
