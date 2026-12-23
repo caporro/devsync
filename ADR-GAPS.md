@@ -8,9 +8,9 @@ Consultazione facoltativa. Le istruzioni operative sono in [AGENTS.md](AGENTS.md
 
 ### G01 · ADR-001, 005 e 006 · Percorso utente in Playwright
 
-[La CI](.github/workflows/ci.yml) controlla i push, esegue test Node con integrazioni su disco, Vitest in ambiente Node, build e test Docker. Manca una suite Playwright dal browser al vault. Un errore dopo il salvataggio o al cambio di identità può sfuggire ai controlli attuali.
+[Il workflow](.github/workflows/ci.yml) prevede test Node con integrazioni su disco, Vitest in ambiente Node, build e test Docker. Manca una suite Playwright dal browser al vault. Un errore dopo il salvataggio o al cambio di identità può sfuggire ai controlli attuali.
 
-**Chiusura** — Concordare l’esecuzione in CI rispettando il divieto di avvio automatico da parte dell’agente. Su vault sintetico provare login, creazione e modifica di un task, commento, riapertura dal servizio, conflitto e accesso negato. Coprire anche i percorsi a rischio modificati. Verificare che i casi richiesti siano eseguiti sui push di lavoro e integrazione e sul candidato al rilascio, con fallimento osservabile se la persistenza si interrompe.
+**Chiusura** — Versionare suite, configurazione e comandi ripetibili in locale. Solo con autorizzazione esplicita, su vault sintetico provare login, creazione e modifica di un task, commento, riapertura con rilettura dal servizio, conflitto e accesso negato. Coprire anche i percorsi a rischio modificati e dimostrare che la prova fallisce se il dato non persiste. Prima del tag verificare tutti i casi richiesti sul commit esatto da rilasciare, anche in locale.
 
 <a id="g02"></a>
 
@@ -60,12 +60,20 @@ In [automation-triggers.js](server/src/automation-triggers.js) e [automation-run
 
 **Chiusura** — Separare chiaramente le due destinazioni. Con valori fittizi controllare la configurazione risultante senza stampare segreti. Il percorso di produzione deve usare l’immagine verificata, autenticazione, cookie sicuri e configurazione coerente col proxy HTTPS. Una configurazione locale inadatta deve fermarsi prima dell’avvio.
 
+<a id="g08"></a>
+
+### G08 · ADR-001 e 002 · Audit delle dipendenze backend
+
+Il [lockfile](package-lock.json) include `semver@7.8.0`. L’[audit backend](https://github.com/caporro/devsync/actions/runs/50678691172) è fallito per l’avviso `GHSA-rfgr-cjwv-66j6` di gravità moderata. I controlli successivi sono stati saltati. La [policy di sicurezza](SECURITY.md#security-expectations) richiede audit superati prima del rilascio.
+
+**Chiusura** — Risolvere l’avviso e verificare sul candidato entrambi gli audit con soglia `moderate` invariata, le prove sui componenti interessati e i controlli saltati.
+
 ## MUST · Non verificato
 
 | Quando | Riscontro da ottenere |
 |---|---|
-| V01 · ADR-001, 005 e 012 · Integrazione | Verificare protezioni, esito di Actions e casi eseguiti sugli SHA proposto e integrato. La presenza del workflow non attesta un risultato. |
-| V02 · ADR-002, 010 e 014 · Consegna Docker | La CI prova localmente AMD64 e poi costruisce entrambe le architetture. Collegare tag, SHA, versione MCP e applicativa, manifest e digest alle prove sui pacchetti effettivi, inclusa ARM64. Verificare la disponibilità sul canale. Per eventuali installazioni gestite verificare anche digest attivo, ricevuta, salute, login e apertura progetto autorizzati. |
+| V01 · ADR-001, 005 e 012 · Prossimo push o merge | Ricontrollare base, protezioni ed effetti automatici. Dopo il merge verificare commit e diff effettivi e ripetere le prove interessate da conflitti o cambiamenti. Dopo ogni push confrontare lo SHA remoto con quello approvato. Esaminare eventuali fallimenti anche se la CI è facoltativa. |
+| V02 · ADR-002, 010 e 014 · Consegna Docker | Il test AMD64 precede la build finale. Collegare tag, SHA, versioni applicativa e MCP, manifest e digest per AMD64 e ARM64. Verificare la disponibilità sul canale. Prima di ogni installazione gestita avviare in isolamento e collaudare l’immagine esatta per la piattaforma di destinazione, anche se riutilizzata. Dopo l’installazione verificare ricevuta, digest attivo, salute, login e apertura di un progetto autorizzato. |
 | V03 · ADR-009 · Prima di intervenire sui dati | Il [ripristino sintetico](scripts/restore.test.mjs) è separato dalla suite ordinaria. Verificare l’ultimo ripristino pertinente in isolamento, compresi allegati, revoche e scritture successive. Misurare il tempo di ricostruzione dell’indice. |
 | V04 · ADR-006, 008 e 011 · Dipendenze o client modificati | Ripetere installazione, audit, build e prove su clone pulito con entrambi i lockfile. Controllare provenienza, permessi, versioni e combinazioni compatibili di client web e MCP, inclusi errore e campo assente. |
 | V05 · ADR-007 e 008 · Esercizio | La salute HTTP riporta processo e modalità di autenticazione. Simulare separatamente problemi di indice, storage e provider, distinguere le funzioni ancora disponibili e cercare marcatori sintetici nei log diagnostici. |
